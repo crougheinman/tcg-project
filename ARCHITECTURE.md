@@ -200,8 +200,9 @@ creature's spell-trigger (Pyre Adept) spotlights that creature after the spell. 
 spotlight plays *alongside* the action (local and remote), never delaying it. `main.tsx` deliberately omits `StrictMode` to avoid double-opening
 the realtime channel.
 
-**UI — `src/ui`.** ~24 files. `Board.tsx` (~919 lines) is a god component owning all interaction
-state (selection, attackers, blocks, targeting, menus, coach tips) and the layout. `BoardFx.tsx` is
+**UI — `src/ui`.** ~24 files. `Board.tsx` (~550 lines, was 1,595) wires the screen: interaction is the pure machine
+`interaction.ts`, and the drawing is split into `ActionBar`, `Battlefield`, `PlayerDock`, `BoardPrompts`, `GameMenus`, the pure `coachTip` and the
+`useAnnouncements` / `useHasteTags` hooks. `BoardFx.tsx` is
 a read-only VFX orchestrator: one `useEffect` keyed on `game` asks the pure `fxCues(before, after, ctx)`
 (`fxCues.ts`) what the step looked like, then imperatively spawns ~15 effect kinds from that plan via
 `getBoundingClientRect` on `data-iid`-tagged nodes (the diff and the delays are the pure, tested part). Three visual engines
@@ -333,7 +334,7 @@ from this list.
 | Sev | Issue | Location | Why it matters |
 |-----|-------|----------|----------------|
 | **High** | **Trust-the-peer cheat surface.** `validateAction` checks legality but never authenticates the sender; both hands/libraries live in every client's `GameState`. | `rules.ts` `validateAction`; `net/match.ts` | Hidden info isn't hidden; a modified client can act out of turn. Deferral is acknowledged in-code. |
-| **Med** | **`Board.tsx` god component.** 919 lines owning every piece of interaction state. | `ui/Board.tsx` | Hard to test and change. **Note: this is a maintainability problem, not a performance one** — see §7(e). |
+| **Med** | **`Board.tsx` god component.** (Mostly fixed: the interaction state is a pure machine and the drawing is split out; ~550 lines remain.) | `ui/Board.tsx` | Hard to test and change. **Note: this is a maintainability problem, not a performance one** — see §7(e). |
 | **Med** | **AI still ignores buff-style combat tricks** (Iaijutsu Strike, Warding Stance): `COMBAT_TRICK_MIN` admits removal only, because pumping correctly needs block-assignment context. | `ai/ai.ts` | Iron Blossom's identity cards go unused, which is part of why it now sits low in the band. |
 | **Med** | **`pickAttacks` swings with everything**, ignoring blockers/lethal crackback. | `ai/ai.ts` `pickAttacks` | Feeds creatures into losing trades. |
 | **Med** | **No double-deck-out terminal.** Deck-out is only checked on a forced draw. | `reducer.ts` `drawCard` | A both-empty board has no terminal condition (unlikely at 20 life / 30 cards). |

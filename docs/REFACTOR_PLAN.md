@@ -72,9 +72,11 @@ unpayable ward). Left in `Board` on purpose: target-picking and the other modes 
 
 Phase 3 result: `src/ui/interaction.ts` is the pure machine (`step(state, event, ctx)` returns the next state and effects; a `mode` layer, one at a
 time, over the attacker / block picks); `useInteraction.ts` runs it, `autopilot.ts` + `useAutopilot.ts` hold the auto-skip / auto-block rules,
-`useBoardHold.ts` the banner hold. `Board.tsx` is 1,269 lines (was 1,568): **the "about 400" target was not reached**, because the coach tips,
-the action buttons, the battlefield rendering and the two modals are still inline; those are rendering, not interaction, and are the next
-candidates (a pure `coachTip(game, ix)`, then `ActionBar`, `Battlefield`, `GameMenu` components) if the file is still a problem. The machine's
+`useBoardHold.ts` the banner hold. `Board.tsx` was 1,269 lines after the machine (was 1,568). Phase 3 leftover, done afterwards: the coach tip is the pure
+`coachTip.ts` (7 tests; 12 hand mutations all fail one), and `ActionBar`, `Battlefield`, `PlayerDock`, `BoardPrompts` and `GameMenus` are
+components moved out verbatim, with `useAnnouncements` (log banner, autopilot, "blocked!" banner, impact delays; the effect order is kept) and
+`useHasteTags` as hooks. `Board.tsx` is now 547 lines: **still above the "about 400" target**; what is left is the wiring (store selectors,
+the machine, drag-to-play / drag-to-attack, derived flags, the overlay siblings), which is better kept in one place than spread over more hooks. The machine's
 property test (taps only ever send legal actions) found a real bug (the avatar was tappable for creature-only spells). Not run here: scenarios,
 smoke (no Playwright) and phone widths; the owner should run `npm run qa:scenarios` and `npm run qa:smoke` where Playwright exists before
 relying on this.

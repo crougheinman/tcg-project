@@ -61,7 +61,13 @@ the change (below). Playwright is not a project dependency; it must exist where 
   ability / equip / ninjutsu picks, attackers chosen, blocks planned): `step(state, event, ctx)` returns the next state plus effects
   (send an action, show a notice, shake a card) that the board performs through `useInteraction`. A new board mode is a new `Mode`
   in `interaction.ts` with a test, never another `useState` in `Board`. `autopilot.ts` says when the board skips a combat or lets
-  damage through by itself (`useAutopilot` plays it), `useBoardHold.ts` is the phase-banner hold. These tests are `*.node.test.ts`
+  damage through by itself (`useAutopilot` plays it), `useBoardHold.ts` is the phase-banner hold. **`Board.tsx` is the wiring (about 550
+  lines), not the drawing:** `coachTip.ts` is the pure guided-mode tip (`coachTip(input)`), `ActionBar.tsx` the buttons and prompts in the
+  middle (Go to Combat, Attack, Confirm Blocks, End Turn, the pick prompts), `Battlefield.tsx` one player's permanents (combat tags, cues,
+  equipment), `PlayerDock.tsx` your hand and zone buttons, `BoardPrompts.tsx` the deck / graveyard viewer, cast options and Scry prompt,
+  `GameMenus.tsx` the burger menu and abort confirm, `useAnnouncements.ts` the centre banner (log lines, "blocked!", autopilot notices;
+  its effects run in a fixed order and the last notice wins, so keep `useAutopilot` inside it) and `useHasteTags.ts` the "Can Attack" tags.
+  New board UI goes in one of those (or a new one), not back into `Board`. These tests are `*.node.test.ts`
   files and run in the node project (no jsdom needed); `__tests__/helpers/gameStates.ts` makes real and scrambled game states.
 - **`src/net`**: lockstep PvP over Supabase; `keys.ts` picks and vets the env key. `transport.ts` is the seam under the wire (Supabase in production; `transport.memory.ts` for tests; `transport.local.ts`, dev only, for two tabs); `matchmaking.ts` (pure pairing and ready-room views), `queue.ts` (Find a match) and `room.ts` (the ready room) sit on it, and `match.ts` is the lockstep connection.
 - **`src/cards`**: card data (`cards.ts`), decks (`decks.ts`), builder rules (`customDecks.ts`),
