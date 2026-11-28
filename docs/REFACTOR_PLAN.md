@@ -1,0 +1,67 @@
+# Refactoring plan
+
+Status: proposed, nothing started. Written after a read-only survey (file sizes, hook counts, layering, bundle
+output, and `Board.tsx` read section by section through its comments; not every file was read in full).
+
+## Principles
+
+- **Strangler style, one seam per commit, behaviour frozen.** No big-bang rewrite.
+- **Every phase is gated by the safety net that already exists:** `npm test`, `SEEDS=100 npm run qa:fuzz`,
+  `npm run qa:scenarios` (40/40), `npm run qa:smoke`, plus real-browser checks at desktop, 390 px, 320x568 and landscape.
+- **Reuse the differential-trace trick from Phase 4d** (a 56,000-step old-versus-new engine trace came out identical).
+  Online replay must stay byte-identical, so any engine move needs it.
+- **Follow the pattern that already works:** pure state-diff helpers (`momentCues`, `zoneCues`, `triggerCues`) that
+  the UI only plays.
+
+## What the survey found
+
+Healthy, leave alone: the engine is pure and deterministic (259 tests, an independent fuzz oracle, a win-rate sim).
+
+Pain, in order of cost:
+
+1. **`src/ui/Board.tsx` is 1,595 lines in one component** (about 18 effects, 14 refs). It mixes banner-hold timing, a
+   target-picking state machine (cast, cycle, ability, equip, unearth, loot, ninjutsu, block plan), auto-skip and
+   auto-resolve rules, log announcements and rendering. Each Phase 4 mechanic added another ad-hoc mode.
+2. **Rules logic is duplicated in the UI.** `Board` has its own `canPlay`, cycle, ability, equip and unearth checks
+   next to the engine's `legalActions` / `validateAction`. Auto-skipping combat and auto-resolving an empty block step
+   also live in `Board` effects instead of the engine or store. `castCost` and `activateError` already show the right
+   direction.
+3. **`src/ui/BoardFx.tsx` is 1,001 lines.** Its spell-trigger loop is still inline instead of a pure cue function.
+4. **`src/styles/index.css` is 3,011 lines in one file.** A mis-split patch once left a block unterminated.
+5. **`CLAUDE.md` is huge.** The change log has paragraph-long entries, and the "update every commit" rule makes each
+   commit heavier.
+6. **Bundle:** one 738 kB main chunk (223 kB gzip) plus an 820 kB lazy `three` chunk (`Vfx`). The Rulebook, Codex,
+   Deck Builder and Lobby are not split out.
+7. **Engine data coupling:** the engine reads a global mutable `CARDS` / `getDef`, tests mutate it, and `CardDef` is a
+   growing bag of optional fields. Medium concern, not urgent.
+8. **Environment and CI:** `jsdom` is missing in some checkouts, so the `ui` vitest project does not run there.
+   `CLAUDE.md` lists two lint warnings while the lint script allows zero, so CI status needs checking.
+
+## Phases
+
+| # | Phase | Size | Risk | Gate |
+|---|---|---|---|---|
+| 0 | **Safety net.** Fix the local `npm ci`, get lint and CI green (both known warnings). Add a lint ban on `Math.random` and `Date` in `src/engine`. Check in a golden-trace test (about 200 seeded AI-vs-AI games: action log plus state hash). Fix the flaky `customDecks` id-collision test. | 1-2 days | low | tests green, trace recorded |
+| 1 | **Mechanical splits.** Split `index.css` by system (board, fx, menus, codex), imported by component. Move the change log to `CHANGELOG.md` and the mechanics catalogue to `docs/MECHANICS.md`, so `CLAUDE.md` keeps rules and commands. Lazy-load the Rulebook, Codex, Deck Builder and Lobby. | 1-2 days | very low | build output identical, CSS brace check, bundle diff |
+| 2 | **UI asks the engine.** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
+| 3 | **Interaction as a reducer.** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
+| 4 | **Pure fx cues.** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
+| 5 | **Store and engine structure (optional).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
+
+Order notes: Phases 0 and 1 are safe at any time. Phase 2 has the best return for the least risk (it removes rules
+living in two places). Phase 3 is where most bugs will hide, so do it only with Phase 2 in place.
+
+## Not recommended
+
+- A framework or state-library swap (Redux, XState, ECS).
+- Replacing framer-motion.
+- Rewriting the engine or the AI.
+
+None of these fixes a real pain, and each puts online replay at risk.
+
+## Open questions
+
+- Ship Equipment (the one thing left from Phase 4) first? It adds yet another `Board` mode, so finishing it first is
+  recommended.
+- Is Phase 5 worth its risk, or stop after Phase 4?
+- Does PvP have players with saved matches? If so, Phase 5 needs a compatibility check before it starts.
