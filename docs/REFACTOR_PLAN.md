@@ -48,6 +48,8 @@ Pain, in order of cost:
 | 4 | **Pure fx cues (DONE).** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
 | 5 | **Store and engine structure (optional; DONE, in part).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
 
+| 6 | **Docs and Board wiring (DONE).** Move the "UI systems worth knowing" section out of `CLAUDE.md` into `docs/UI_SYSTEMS.md`; take the drag, tired-shake and derived-flag code out of `Board`. | 1 day | low | tests green, real browser |
+
 Order notes: Phases 0 and 1 are safe at any time. Phase 2 has the best return for the least risk (it removes rules
 living in two places). Phase 3 is where most bugs will hide, so do it only with Phase 2 in place.
 
@@ -102,6 +104,8 @@ isolating is now isolated; (2) freezing the shipped card definitions: the fuzz o
 restores them, so a freeze would need that oracle rewritten around `patchCard` first. Not run: scenarios, smoke (no Playwright) and a PvP replay across two real
 clients (the replay path is `applyAction` on both sides, covered by the golden trace and fuzz, and the store's PvP tests pass).
 
+Phase 6 result: `CLAUDE.md` went from 39 KB to 25 KB (the 70-line UI section is `docs/UI_SYSTEMS.md`; `CLAUDE.md` keeps a pointer and the three rules that bite most often: Framer owns card transforms, the board draws the held state, fx overlays sit outside `.board`). `Board.tsx` went from 547 to 461 lines: `useBoardDrag.ts` (drag a hand card onto your field, drag a ready creature onto the enemy zone), `useDenyTired.ts` and the pure `boardFlags.ts` (`canAnyAttack`, `canAnyBlock`, `instantInHand`, `anyCyclable`, `anyActivatable`, `noMovesLeft` and the per-card equip / unearth / flashback answers). `boardFlags.node.test.ts` compares the flags with a copy of the old inline logic over every sixth step of the real games and scrambled copies, both players, and requires every flag to have been seen both ways; 13 mutations of `boardFlags.ts` each fail a test (one first survived, flashback alone keeping "no moves left" false, and got its own test). **The "about 400" target is still not met** (461): what remains is the store selectors, the interaction wiring, the hold / hover effects and the overlay siblings, one coherent job; splitting it further would only move props around. Checked in a real browser at 469px: a drag to play a land, a drag to attack (arrives in combat with the creature picked), the tired-creature shake and tear. Not run: scenarios and smoke (no Playwright), desktop and small-phone widths, two-client PvP.
+
 ## Not recommended
 
 - A framework or state-library swap (Redux, XState, ECS).
@@ -114,5 +118,5 @@ None of these fixes a real pain, and each puts online replay at risk.
 
 - Ship Equipment (the one thing left from Phase 4) first? It adds yet another `Board` mode, so finishing it first is
   recommended.
-- Is Phase 5 worth its risk, or stop after Phase 4?
+- Is Phase 5 worth its risk, or stop after Phase 4? (Phase 5 went ahead in part; its leftovers, the match-session split and freezing the shipped cards, are still open, and still not recommended without a reason.)
 - Does PvP have players with saved matches? If so, Phase 5 needs a compatibility check before it starts.

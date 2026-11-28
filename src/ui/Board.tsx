@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { useGame } from '../store/gameStore';
-import { getDef } from '../cards/cards';
-import { actorOf, availableMana, canAttack, canBlock, hasKeyword, isCreature, isLand } from '../engine/rules';
+import { actorOf, availableMana, canBlock, isLand } from '../engine/rules';
 import type { Action, CardInstance, PlayerId } from '../engine/types';
 import { opponentOf } from '../engine/types';
 import { CardView } from './CardView';
 import { playOptions } from './playOptions';
 import { liveAttackers } from './blockSelection';
-import { attackDraggable as canDragAttack, creatureTargetable, playerTargetable, type Ctx, type Effect } from './interaction';
+import { creatureTargetable, playerTargetable, type Ctx, type Effect } from './interaction';
 import { useInteraction } from './useInteraction';
 import { useBoardHold } from './useBoardHold';
 import { useAnnouncements } from './useAnnouncements';
+import { useBoardDrag } from './useBoardDrag';
+import { useDenyTired } from './useDenyTired';
+import { boardFlags } from './boardFlags';
 import { useHasteTags } from './useHasteTags';
 import { BoardPrompts, type Zone } from './BoardPrompts';
 import { PlayerDock } from './PlayerDock';
@@ -63,7 +65,6 @@ export function Board() {
   const depth = useGame((s) => s.depth);
   const showLog = useGame((s) => s.showLog);
   const [hushed, setHushed] = useState<Set<string>>(new Set()); // per-session dismissed tips
-  const [atkDrag, setAtkDrag] = useState<string | null>(null); // the creature being dragged toward the enemy
   const [hovered, setHovered] = useState<CardInstance | null>(null);
   // The action buttons (Go to Combat, End Turn, Attack, Confirm Blocks...) are drawn from the HELD state while a phase banner plays, but
   // dispatch against the live one. A quick second tap on "Go to Combat" therefore hit the same button again and skipped the attack
@@ -75,27 +76,8 @@ export function Board() {
   useEffect(() => {
     warmIaijutsuClip(live); // the Iaijutsu film's clip is fetched once, as soon as a deck holds the card
   }, [live]);
-  // A click on a summoning-sick creature: it shakes its head and sheds a tear (n re-keys the tear
-  // so a second click replays it).
-  const [denied, setDenied] = useState<{ iid: string; n: number } | null>(null);
+  const { denied, denyTired } = useDenyTired(); // a click on a summoning-sick creature: it shakes its head and sheds a tear
   const hasteIids = useHasteTags(game); // haste creatures that entered this turn wear a "Can Attack" tag
-
-  const denyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(denyTimer.current), []);
-
-  function denyTired(iid: string) {
-    setDenied((d) => ({ iid, n: (d?.n ?? 0) + 1 }));
-    clearTimeout(denyTimer.current);
-    denyTimer.current = setTimeout(() => setDenied(null), 1500);
-    // Horizontal head-shake on the stack (imperative: framer owns the card's transform).
-    const stack = document.querySelector(`[data-iid="${iid}"]`)?.closest('.stack') as HTMLElement | null;
-    if (stack && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      stack.animate(
-        [0, -8, 8, -6, 6, -3, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })),
-        { duration: 440, easing: 'ease-out' },
-      );
-    }
-  }
 
   // Lock page scroll to this screen only — the board owns the viewport, while
   // menus / deck-select / rulebook keep their normal scrolling.
@@ -124,22 +106,6 @@ export function Board() {
 
   // Deck / graveyard viewer.
   const [zone, setZone] = useState<Zone | null>(null);
-
-  // Drag a hand card onto the battlefield to play it.
-  const [dragActive, setDragActive] = useState(false);
-  const myFieldRef = useRef<HTMLDivElement>(null);
-  function dropPlay(inst: CardInstance, point: { x: number; y: number }) {
-    const field = myFieldRef.current;
-    if (!field || cardsLocked) return;
-    const r = field.getBoundingClientRect();
-    const inside = point.x >= r.left && point.x <= r.right && point.y >= r.top && point.y <= r.bottom;
-    if (!inside) return;
-    const def = getDef(inst.def);
-    if (def.type === 'land') dispatch({ type: 'playLand', iid: inst.iid });
-    else if (def.type === 'creature') dispatch({ type: 'castCreature', iid: inst.iid });
-    else if (def.type === 'equipment') dispatch({ type: 'castEquipment', iid: inst.iid });
-    // sorceries need a target — keep using click/targeting for those
-  }
 
   // The centre banner (log lines, "blocked!", autopilot notices) and the combat impact delays: see useAnnouncements.
   const { announce, say, impactDelays } = useAnnouncements(game, live, mode, myId, guided, dispatch);
@@ -190,25 +156,12 @@ export function Board() {
     if (aiming || game.pending) setHovered(null);
   }, [aiming, game.pending]);
 
-  // Drag one of your ready creatures from your board onto the enemy's board: go to combat with it already picked as the attacker.
-  // Only creatures that can attack right now are draggable (not tapped, not summoning sick), and only in your Main phase.
-  const attackDraggable = (c: CardInstance, side: PlayerId) => canDragAttack(ix, ctx, c, side);
-  function dropAttack(c: CardInstance, point: { x: number; y: number }) {
-    const zone = document.querySelector('.player-zone.opp');
-    if (!zone || !attackDraggable(c, localId)) return;
-    const r = zone.getBoundingClientRect();
-    if (point.x < r.left || point.x > r.right || point.y < r.top || point.y > r.bottom) return;
-    send({ type: 'armAttack', iid: c.iid });
-    dispatch({ type: 'advance' }); // main1 -> combat_attack
-    if (useGame.getState().game?.phase !== 'combat_attack') send({ type: 'disarmAttack' }); // refused
-  }
+  // Drag a hand card onto your battlefield to play it, or a ready creature onto the enemy's to attack with it (useBoardDrag).
+  const { dragActive, setDragActive, atkDrag, setAtkDrag, myFieldRef, dropPlay, attackDraggable, dropAttack } = useBoardDrag({ ix, ctx, localId, cardsLocked, dispatch, send });
   const attackingIids = new Set(game.combat?.attackers ?? []);
 
-  // Is there any reason to show combat option buttons? Hide them otherwise.
-  const canAnyAttack = game.players[game.active].battlefield.filter(isCreature).some(canAttack);
-  const canAnyBlock = game.players[opponentOf(game.active)].battlefield.some(
-    (c) => isCreature(c) && !c.tapped,
-  );
+  // The yes / no questions behind the buttons and hints (boardFlags.ts); every card answer comes from the engine via `opts`.
+  const { canAnyAttack, canAnyBlock, instantInHand, anyCyclable, anyActivatable, noMovesLeft, canUnearth, canFlashback, canEquip } = boardFlags(game, localId, opts);
 
   // Block step, you defending: the live attackers drive the "who can block what" cues.
   const inBlock = game.phase === 'combat_block' && myTurnToAct && !game.winner && !game.pending; // (a paused Ninjutsu window belongs to the ATTACKER, who is not planning blocks)
@@ -216,44 +169,6 @@ export function Board() {
 
   // Guided mode: the ONE tip that matches the current situation (a pure function, coachTip.ts).
   const tip = coachTip({ game, guided, forfeit: !!forfeit, myTurnToAct, me, aiming, playable: opts.playable, canAnyAttack, canAnyBlock, attackerCount: attackers.size, pendingBlocker });
-  // During the block step: does the defender hold a castable instant? (drives the
-  // "…or cast an instant" hint and the green card glow). canPlay is hoisted below.
-  const instantInHand =
-    game.phase === 'combat_block' &&
-    me.hand.some((c) => (getDef(c.def).type === 'instant' || hasKeyword(c, 'flash')) && canPlay(c));
-
-  // ---- click handlers: every tap goes to the interaction machine (`send`) ----
-
-  // Is this hand card playable right now (turn, phase, mana, land-drop, targets)? The engine decides (playOptions).
-  function canPlay(c: CardInstance): boolean {
-    return opts.playable.has(c.iid);
-  }
-
-  // Cycling: in your own main phase, with nothing pending, if you can pay the card's cycling cost
-  function canCycle(c: CardInstance): boolean {
-    return opts.cyclable.has(c.iid);
-  }
-  const anyCyclable = me.hand.some(canCycle);
-
-  // Activated abilities: one of my creatures, in my own main phase, whose cost I can pay now
-  function canActivate(c: CardInstance): boolean {
-    return opts.activatable.has(c.iid);
-  }
-  const anyActivatable = me.battlefield.some(canActivate);
-
-  // Equipment: one of MY equipment in play that I can pay to attach now; tap it, then the creature to put it on
-  const canEquip = (c: CardInstance) => opts.equippable.has(c.iid);
-
-  // Unearth: a creature in my graveyard, in my own main phase, whose unearth cost I can pay
-  function canUnearth(c: CardInstance): boolean {
-    return opts.unearthable.has(c.iid);
-  }
-
-  // Can this graveyard card be cast from here right now (flashback: right timing, enough mana, untargeted)?
-  function canFlashback(c: CardInstance): boolean {
-    return opts.flashbackable.has(c.iid);
-  }
-
   // Put the hover preview on the side opposite the hovered card so it never covers it.
   function previewSide(iid: string): 'left' | 'right' {
     const el = document.querySelector(`[data-iid="${iid}"]`);
@@ -283,7 +198,6 @@ export function Board() {
     : [];
 
   // The damage readout (attack: what the chosen attackers could deal; block: what is coming and what is left).
-  const noMovesLeft = !me.hand.some(canPlay) && !me.graveyard.some(canFlashback) && !me.graveyard.some(canUnearth) && !anyCyclable && !anyActivatable;
   const attackTotals = game.phase === 'combat_attack' && myTurnToAct ? attackTally(game, attackers) : null;
   const blockTotals = game.phase === 'combat_block' && myTurnToAct && !game.pending ? blockTally(game, blocks) : null;
 
