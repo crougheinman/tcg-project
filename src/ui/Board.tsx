@@ -4,10 +4,11 @@ import { DEATH_CRACK_MS, DEATH_DUST_MS } from './fxTiming';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { useGame } from '../store/gameStore';
 import { getDef } from '../cards/cards';
-import { activateError, actorOf, availableMana, canAttack, canBlock, canTargetCreature, castCost, equipOptions, isEquipment, ninjutsuOptions, spellEffect, hasKeyword, isCreature, isLand } from '../engine/rules';
+import { actorOf, availableMana, canAttack, canBlock, canTargetCreature, castCost, equipOptions, isEquipment, ninjutsuOptions, spellEffect, hasKeyword, isCreature, isLand } from '../engine/rules';
 import type { Action, CardInstance, GameState, PlayerId, Target } from '../engine/types';
 import { needsTarget, opponentOf } from '../engine/types';
 import { CardView } from './CardView';
+import { playOptions } from './playOptions';
 import { liveAttackers, prune, tapAttacker, tapBlocker } from './blockSelection';
 import { BlockLines, type BlockLine } from './BlockLines';
 import { CardPreview } from './CardPreview';
@@ -382,6 +383,8 @@ export function Board() {
 
   const me = game.players[localId];
   const opp = game.players[oppId];
+  // What I may do with each card right now, asked of the engine (`legalActions`): see playOptions.ts. Empty when it is not my move.
+  const opts = useMemo(() => playOptions(game, localId), [game, localId]);
   const attackingIids = new Set(game.combat?.attackers ?? []);
 
   // Is there any reason to show combat option buttons? Hide them otherwise.
@@ -514,71 +517,39 @@ export function Board() {
     return me.battlefield.some((x) => x.iid === iid) ? localId : opponentOf(localId);
   }
 
-  // Is this hand card playable right now (turn, phase, mana, land-drop, targets)?
+  // Is this hand card playable right now (turn, phase, mana, land-drop, targets)? The engine decides (playOptions).
   function canPlay(c: CardInstance): boolean {
-    if (!myTurnToAct || game.pending) return false;
-    const def = getDef(c.def);
-    const mana = availableMana(me);
-    // Lands/creatures/sorceries are main-phase only; instants cast any time you may
-    // act (myTurnToAct already resolves to the active player in main1/combat_attack
-    // and to the defender during combat_block).
-    const sorcerySpeed = game.phase === 'main1';
-    if (def.type === 'land') return sorcerySpeed && !me.landPlayedThisTurn;
-    if (def.type === 'equipment') return sorcerySpeed && def.cost <= mana;
-    // a flash creature may also be cast in the attack step and as a surprise blocker
-    if (def.type === 'creature') return (sorcerySpeed || (hasKeyword(c, 'flash') && game.phase !== 'end')) && def.cost <= mana;
-    if (def.type === 'sorcery' || def.type === 'instant') {
-      if (def.type === 'sorcery' && !sorcerySpeed) return false;
-      if (def.blockOnly && game.phase !== 'combat_block') return false; // block-only instants
-      if (def.cost > mana) return false;
-      // a "buff" spell needs a creature on the board to target
-      if (def.effect?.type === 'buff') {
-        return me.battlefield.some(isCreature) || opp.battlefield.some(isCreature);
-      }
-      if (def.effect?.type === 'ramp') return me.hand.some(isLand); // needs a land to ramp
-      if (def.effect?.type === 'bounce') return me.battlefield.concat(opp.battlefield).some(isCreature); // needs a creature in play
-      if (def.effect?.type === 'destroy') {
-        return me.battlefield.concat(opp.battlefield).some((c) => isCreature(c) && c.tapped);
-      }
-      return true;
-    }
-    return false;
+    return opts.playable.has(c.iid);
   }
 
   // Cycling: in your own main phase, with nothing pending, if you can pay the card's cycling cost
   function canCycle(c: CardInstance): boolean {
-    const cost = getDef(c.def).cycling;
-    return myTurnToAct && !game.pending && !game.winner && game.phase === 'main1' && cost !== undefined && cost <= availableMana(me);
+    return opts.cyclable.has(c.iid);
   }
   const anyCyclable = me.hand.some(canCycle);
 
-  // Activated abilities: one of my creatures, in my own main phase, whose cost I can pay now (the engine's own `activateError` decides)
+  // Activated abilities: one of my creatures, in my own main phase, whose cost I can pay now
   function canActivate(c: CardInstance): boolean {
-    return myTurnToAct && !game.pending && !game.winner && isCreature(c) && !!getDef(c.def).activated && !activateError(game, me, c);
+    return opts.activatable.has(c.iid);
   }
   const anyActivatable = me.battlefield.some(canActivate);
 
   // Equipment: one of MY equipment in play that I can pay to attach now; tap it, then the creature to put it on
-  const equipOpts = myTurnToAct && !game.pending && !game.winner && game.phase === 'main1' ? equipOptions(game, localId) : [];
-  const canEquip = (c: CardInstance) => equipOpts.some((o) => o.equipment === c.iid);
-  const equipPossible = !!equipIid && equipOpts.some((o) => o.equipment === equipIid);
+  const equipOpts = opts.equippable.size > 0 ? equipOptions(game, localId) : [];
+  const canEquip = (c: CardInstance) => opts.equippable.has(c.iid);
+  const equipPossible = !!equipIid && opts.equippable.has(equipIid);
   useEffect(() => {
     if (equipIid && !equipPossible) setEquipIid(null); // the pick stopped being possible (phase moved on, mana spent, equipment gone)
   }, [equipIid, equipPossible]);
 
   // Unearth: a creature in my graveyard, in my own main phase, whose unearth cost I can pay
   function canUnearth(c: CardInstance): boolean {
-    const cost = getDef(c.def).unearth;
-    return myTurnToAct && !game.pending && !game.winner && game.phase === 'main1' && cost !== undefined && getDef(c.def).type === 'creature' && cost <= availableMana(me);
+    return opts.unearthable.has(c.iid);
   }
 
   // Can this graveyard card be cast from here right now (flashback: right timing, enough mana, untargeted)?
   function canFlashback(c: CardInstance): boolean {
-    const def = getDef(c.def);
-    if (!myTurnToAct || game.pending || def.flashback === undefined || !def.effect) return false;
-    if (def.type !== 'sorcery' && def.type !== 'instant') return false;
-    if (def.type === 'sorcery' && game.phase !== 'main1') return false;
-    return def.flashback <= availableMana(me) && !needsTarget(def.effect);
+    return opts.flashbackable.has(c.iid);
   }
 
   // Put the hover preview on the side opposite the hovered card so it never covers it.

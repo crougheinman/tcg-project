@@ -1,6 +1,6 @@
 # Refactoring plan
 
-Status: Phases 0 and 1 done (see their notes below); Phases 2-5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
+Status: Phases 0, 1 and 2 done (see their notes below); Phases 3-5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
 output, and `Board.tsx` read section by section through its comments; not every file was read in full).
 
 ## Principles
@@ -43,7 +43,7 @@ Pain, in order of cost:
 |---|---|---|---|---|
 | 0 | **Safety net (DONE).** Fix the local `npm ci`, get lint and CI green (both known warnings). Add a lint ban on `Math.random` and `Date` in `src/engine`. Check in a golden-trace test (about 200 seeded AI-vs-AI games: action log plus state hash). Fix the flaky `customDecks` id-collision test. | 1-2 days | low | tests green, trace recorded |
 | 1 | **Mechanical splits (DONE).** Split `index.css` by system (board, fx, menus, codex), imported by component. Move the change log to `CHANGELOG.md` and the mechanics catalogue to `docs/MECHANICS.md`, so `CLAUDE.md` keeps rules and commands. Lazy-load the Rulebook, Codex, Deck Builder and Lobby. | 1-2 days | very low | build output identical, CSS brace check, bundle diff |
-| 2 | **UI asks the engine.** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
+| 2 | **UI asks the engine (DONE).** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
 | 3 | **Interaction as a reducer.** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
 | 4 | **Pure fx cues.** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
 | 5 | **Store and engine structure (optional).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
@@ -63,6 +63,12 @@ the cascade depends on order); the Field Manual's book, the Codex and the Deck B
 `docs/CHANGELOG.md`); the docs gate now requires an entry in `docs/CHANGELOG.md`. Left alone on purpose: the lobby (the store imports
 Supabase statically, so lazy-loading it saves almost nothing) and the "UI systems worth knowing" section of `CLAUDE.md`, which is the
 biggest part left (about 70 lines) and could move to `docs/UI_SYSTEMS.md` later.
+
+Phase 2 result: `src/ui/playOptions.ts` turns `legalActions` into card-id sets and `Board` reads them instead of its own predicates (the file lost
+about 30 net lines; the rules it copied are gone). Built on `legalActions` directly rather than new "explain"-style reasons: the board only
+needs lit or dimmed, and the targeting prompts already carry their own messages. The property test compares the sets with the old Board
+predicates over 50k+ states and found two real UI bugs (instants lit in the End phase; spells lit when the only target is hexproof or an
+unpayable ward). Left in `Board` on purpose: target-picking and the other modes (Phase 3). Not run here: scenarios and smoke (no Playwright).
 
 ## Not recommended
 
