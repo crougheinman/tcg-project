@@ -17,7 +17,7 @@ the 8 decks, card flavour), `docs/MECHANICS_PLAN.md` (the mechanics roadmap: Pha
 
 ```bash
 npm run dev           # http://localhost:5173 (the browser QA tools play against this; it can die between shell calls, check it)
-npm test              # vitest: `engine` project on node (engine, ai, cards, net, audio, rulebook, stats), `ui` project on jsdom (all unit tests)
+npm test              # vitest: `engine` project on node (engine, ai, cards, net, audio, rulebook, stats), `ui` project on jsdom (all other unit tests; `src/ui/**/*.node.test.ts` run in the node project)
 npm run lint          # eslint, ZERO warnings allowed
 npx tsc --noEmit      # type-check (the build also runs it)
 npm run build         # tsc + vite build into dist/
@@ -51,7 +51,14 @@ the change (below). Playwright is not a project dependency; it must exist where 
 - **`src/store/gameStore.ts`**: the only place with side effects (timers, net, storage). Telegraphs (cast
   windows, charge-ups, AI pauses) live here and in `src/ui/fxTiming.ts`.
 - **`src/ui`**: `Board.tsx` and friends; `BoardFx` is a read-only visual layer; pure helpers
-  (`blockSelection`, `combatTally`, `phaseInfo`, `resultStats`) are unit-tested in the jsdom project.
+  (`blockSelection`, `combatTally`, `phaseInfo`, `resultStats`) are unit-tested in the jsdom project. **The board asks the engine and
+  keeps no rules of its own:** `playOptions.ts` turns `legalActions` into card-id sets (what is playable / cyclable / ...);
+  `interaction.ts` is the one pure state machine for what the player is in the middle of (a spell waiting for its target, cycle /
+  ability / equip / ninjutsu picks, attackers chosen, blocks planned): `step(state, event, ctx)` returns the next state plus effects
+  (send an action, show a notice, shake a card) that the board performs through `useInteraction`. A new board mode is a new `Mode`
+  in `interaction.ts` with a test, never another `useState` in `Board`. `autopilot.ts` says when the board skips a combat or lets
+  damage through by itself (`useAutopilot` plays it), `useBoardHold.ts` is the phase-banner hold. These tests are `*.node.test.ts`
+  files and run in the node project (no jsdom needed); `__tests__/helpers/gameStates.ts` makes real and scrambled game states.
 - **`src/net`**: lockstep PvP over Supabase; `keys.ts` picks and vets the env key. `transport.ts` is the seam under the wire (Supabase in production; `transport.memory.ts` for tests; `transport.local.ts`, dev only, for two tabs); `matchmaking.ts` (pure pairing and ready-room views), `queue.ts` (Find a match) and `room.ts` (the ready room) sit on it, and `match.ts` is the lockstep connection.
 - **`src/cards`**: card data (`cards.ts`), decks (`decks.ts`), builder rules (`customDecks.ts`),
   keyword text (`keywords.ts`: the one place keyword rules are written for players).
@@ -66,7 +73,7 @@ the change (below). Playwright is not a project dependency; it must exist where 
   `exit="out"` for exits (the `exit` prop can't take a resolver in v11).
 - **Phase banners** (`PhaseBanner.tsx`, `phaseInfo.ts`): 2.2 s banners (`PHASE_BANNER_MS`; the End phase, a pass-through, 1.4 s via
   `END_BANNER_MS` / `phaseBannerInfo(...).short`) with a 0.5 s gap (`PHASE_GAP_MS`), dark `.pb-dim` backdrop. They were 3 s with a 1.2 s gap, which
-  chained to a 10 s hand-over at each turn change and 12-23 s after the player's own attack, all with the cards locked. While a banner is pending or showing, `Board.tsx` renders the
+  chained to a 10 s hand-over at each turn change and 12-23 s after the player's own attack, all with the cards locked. While a banner is pending or showing, the board (`useBoardHold.ts`) renders the
   state from *before* the phase change (`hold`) and locks all cards (`cardsLocked`); both release when the
   banner leaves. A combat resolution is never held (`combatJustResolved`), and `BoardFx`, the block announce
   and `impactDelays` read the live game. AI waits `PHASE_PAUSE_MS` (banner + 0.6 s; `END_PAUSE_MS` after the End phase) after a phase change, so it never acts while the board is still

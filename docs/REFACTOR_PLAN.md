@@ -1,6 +1,6 @@
 # Refactoring plan
 
-Status: Phases 0, 1 and 2 done (see their notes below); Phases 3-5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
+Status: Phases 0-3 done (see their notes below); Phases 4-5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
 output, and `Board.tsx` read section by section through its comments; not every file was read in full).
 
 ## Principles
@@ -44,7 +44,7 @@ Pain, in order of cost:
 | 0 | **Safety net (DONE).** Fix the local `npm ci`, get lint and CI green (both known warnings). Add a lint ban on `Math.random` and `Date` in `src/engine`. Check in a golden-trace test (about 200 seeded AI-vs-AI games: action log plus state hash). Fix the flaky `customDecks` id-collision test. | 1-2 days | low | tests green, trace recorded |
 | 1 | **Mechanical splits (DONE).** Split `index.css` by system (board, fx, menus, codex), imported by component. Move the change log to `CHANGELOG.md` and the mechanics catalogue to `docs/MECHANICS.md`, so `CLAUDE.md` keeps rules and commands. Lazy-load the Rulebook, Codex, Deck Builder and Lobby. | 1-2 days | very low | build output identical, CSS brace check, bundle diff |
 | 2 | **UI asks the engine (DONE).** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
-| 3 | **Interaction as a reducer.** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
+| 3 | **Interaction as a reducer (DONE, partly: see the result note).** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
 | 4 | **Pure fx cues.** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
 | 5 | **Store and engine structure (optional).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
 
@@ -69,6 +69,15 @@ about 30 net lines; the rules it copied are gone). Built on `legalActions` direc
 needs lit or dimmed, and the targeting prompts already carry their own messages. The property test compares the sets with the old Board
 predicates over 50k+ states and found two real UI bugs (instants lit in the End phase; spells lit when the only target is hexproof or an
 unpayable ward). Left in `Board` on purpose: target-picking and the other modes (Phase 3). Not run here: scenarios and smoke (no Playwright).
+
+Phase 3 result: `src/ui/interaction.ts` is the pure machine (`step(state, event, ctx)` returns the next state and effects; a `mode` layer, one at a
+time, over the attacker / block picks); `useInteraction.ts` runs it, `autopilot.ts` + `useAutopilot.ts` hold the auto-skip / auto-block rules,
+`useBoardHold.ts` the banner hold. `Board.tsx` is 1,269 lines (was 1,568): **the "about 400" target was not reached**, because the coach tips,
+the action buttons, the battlefield rendering and the two modals are still inline; those are rendering, not interaction, and are the next
+candidates (a pure `coachTip(game, ix)`, then `ActionBar`, `Battlefield`, `GameMenu` components) if the file is still a problem. The machine's
+property test (taps only ever send legal actions) found a real bug (the avatar was tappable for creature-only spells). Not run here: scenarios,
+smoke (no Playwright) and phone widths; the owner should run `npm run qa:scenarios` and `npm run qa:smoke` where Playwright exists before
+relying on this.
 
 ## Not recommended
 

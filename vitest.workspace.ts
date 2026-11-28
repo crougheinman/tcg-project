@@ -18,7 +18,8 @@ export default defineWorkspace([
     test: {
       name: 'engine',
       environment: 'node',
-      include: ['src/{engine,ai,cards,net,audio,rulebook,stats}/**/*.test.{ts,tsx}'],
+      // `*.node.test.ts` under src/ui: pure UI logic (the playOptions and interaction state machines) that needs no DOM.
+      include: ['src/{engine,ai,cards,net,audio,rulebook,stats}/**/*.test.{ts,tsx}', 'src/ui/**/*.node.test.ts'],
     },
   },
   {
@@ -27,6 +28,7 @@ export default defineWorkspace([
       name: 'ui',
       environment: 'jsdom',
       include: ['src/{store,ui}/**/*.test.{ts,tsx}'],
+      exclude: ['**/node_modules/**', 'src/ui/**/*.node.test.ts'],
       restoreMocks: true,
     },
   },

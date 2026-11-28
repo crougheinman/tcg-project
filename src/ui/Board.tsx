@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { combatImpactDelays, combatJustResolved } from './firstStrike';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { combatImpactDelays } from './firstStrike';
 import { DEATH_CRACK_MS, DEATH_DUST_MS } from './fxTiming';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { useGame } from '../store/gameStore';
 import { getDef } from '../cards/cards';
-import { actorOf, availableMana, canAttack, canBlock, canTargetCreature, castCost, equipOptions, isEquipment, ninjutsuOptions, spellEffect, hasKeyword, isCreature, isLand } from '../engine/rules';
-import type { Action, CardInstance, GameState, PlayerId, Target } from '../engine/types';
-import { needsTarget, opponentOf } from '../engine/types';
+import { actorOf, availableMana, canAttack, canBlock, isEquipment, hasKeyword, isCreature, isLand } from '../engine/rules';
+import type { Action, CardInstance, PlayerId } from '../engine/types';
+import { opponentOf } from '../engine/types';
 import { CardView } from './CardView';
 import { playOptions } from './playOptions';
-import { liveAttackers, prune, tapAttacker, tapBlocker } from './blockSelection';
+import { liveAttackers } from './blockSelection';
+import { attackDraggable as canDragAttack, creatureTargetable, handView, playerTargetable, type Ctx, type Effect } from './interaction';
+import { useInteraction } from './useInteraction';
+import { useBoardHold } from './useBoardHold';
+import { useAutopilot } from './useAutopilot';
 import { BlockLines, type BlockLine } from './BlockLines';
 import { CardPreview } from './CardPreview';
 import { HoverCtx } from './hover';
@@ -20,13 +24,10 @@ import type { HelpPageId } from '../rulebook/content';
 import { ZoneViewer } from './ZoneViewer';
 import { ScryPrompt } from './ScryPrompt';
 import { CastOptions } from './CastOptions';
-import type { CastOpts } from './CastOptions';
 import { BoardFx } from './BoardFx';
 import { CastSpotlight } from './CastSpotlight';
 import { warmIaijutsuClip } from './cinematics';
-import { useLockFailsafe } from './useLockFailsafe';
 import { PhaseBanner } from './PhaseBanner';
-import { blockStepIsEmpty } from './phaseInfo';
 import { CombatTallyChip } from './CombatTallyChip';
 import { attackTally, blockTally } from './combatTally';
 import { MAX_MULLIGANS, OPENING_HAND } from '../engine/state';
@@ -46,19 +47,8 @@ function enterVerbFor(defId: string): string {
 
 export function Board() {
   const live = useGame((s) => s.game)!;
-  // A phase change plays its banner first: the board keeps showing the state from BEFORE the change
-  // (nothing draws, untaps or slides) and the cards are locked until the banner has left, then it
-  // catches up with `live`. A combat clash is never held: its fx need the real state at once.
-  const [hold, setHold] = useState<GameState | null>(null);
-  const holdKey = live.phase === 'mulligan' ? null : `${live.turn}:${live.active}:${live.phase}`;
-  const [seenHoldKey, setSeenHoldKey] = useState(holdKey);
-  const shownGame = useRef(live); // what the last render drew
-  const prevLive = useRef(live); // the live state before this one
-  if (holdKey !== seenHoldKey) {
-    setSeenHoldKey(holdKey);
-    if (holdKey !== null && !hold && !live.winner && !combatJustResolved(prevLive.current, live)) setHold(shownGame.current);
-  }
-  const game = hold && !live.winner ? hold : live;
+  // The board hold (a phase banner plays before the board catches up) lives in useBoardHold.
+  const { game, held, cardsLocked, lock } = useBoardHold(live);
   const mode = useGame((s) => s.mode);
   const myId = useGame((s) => s.myId);
   const dispatch = useGame((s) => s.dispatch);
@@ -89,42 +79,18 @@ export function Board() {
   const setMuted = useGame((s) => s.setMuted);
   const setGuided = useGame((s) => s.setGuided);
   const [hushed, setHushed] = useState<Set<string>>(new Set()); // per-session dismissed tips
-  const [sorceryIid, setSorceryIid] = useState<string | null>(null);
-  const [sorceryOpts, setSorceryOpts] = useState<CastOpts>({}); // the mode / kicker / X chosen for the spell awaiting its target
-  const [castOptsIid, setCastOptsIid] = useState<string | null>(null); // a modal / kicker / X spell choosing its options
-  const [cycleMode, setCycleMode] = useState(false); // choosing a card to cycle (Cycling)
-  const [equipIid, setEquipIid] = useState<string | null>(null); // an equipment of mine picked, waiting for the creature to put it on
-  const [ninjaIid, setNinjaIid] = useState<string | null>(null); // Ninjutsu window: the ninja picked from my hand, waiting for an unblocked attacker
-  const [abilityMode, setAbilityMode] = useState(false); // choosing one of my creatures to use its activated ability
-  const [attackers, setAttackers] = useState<Set<string>>(new Set());
-  const autoAttack = useRef<string | null>(null); // dragged to the enemy board in Main: pick it once combat starts
   const [atkDrag, setAtkDrag] = useState<string | null>(null); // the creature being dragged toward the enemy
-  const [blocks, setBlocks] = useState<Record<string, string>>({});
-  const [pendingBlocker, setPendingBlocker] = useState<string | null>(null);
   const [hovered, setHovered] = useState<CardInstance | null>(null);
-  // Cards can't be clicked while a phase banner is on its way in, up, and out (PhaseBanner).
-  const [cardsLocked, setCardsLocked] = useState(false);
-  const lock = useCallback((v: boolean) => {
-    setCardsLocked(v);
-    if (!v) setHold(null);
-  }, []);
-  // failsafe: a banner that never reports back (covers a held board AND locked cards: after a combat resolves nothing is held)
-  const releaseLock = useCallback(() => lock(false), [lock]);
-  useLockFailsafe(hold !== null || cardsLocked, releaseLock);
   // The action buttons (Go to Combat, End Turn, Attack, Confirm Blocks...) are drawn from the HELD state while a phase banner plays, but
   // dispatch against the live one. A quick second tap on "Go to Combat" therefore hit the same button again and skipped the attack
   // step. While the board is held they do nothing, as the cards do (and look dimmed: `.board.holding`).
   const act = (a: Action) => {
-    if (hold) return;
+    if (held) return;
     dispatch(a);
   };
   useEffect(() => {
     warmIaijutsuClip(live); // the Iaijutsu film's clip is fetched once, as soon as a deck holds the card
   }, [live]);
-  useEffect(() => {
-    shownGame.current = game;
-    prevLive.current = live;
-  });
   // A click on a summoning-sick creature: it shakes its head and sheds a tear (n re-keys the tear
   // so a second click replays it).
   const [denied, setDenied] = useState<{ iid: string; n: number } | null>(null);
@@ -176,29 +142,6 @@ export function Board() {
     return () => document.body.classList.remove('in-game');
   }, []);
 
-  // Clear transient selection whenever the situation changes.
-  useEffect(() => {
-    setSorceryIid(null);
-    // A creature dragged onto the enemy's board (dropAttack) arrives in the Attack phase already picked.
-    const auto = autoAttack.current;
-    autoAttack.current = null;
-    const picked =
-      auto !== null &&
-      game.phase === 'combat_attack' &&
-      game.players[game.active].battlefield.some((c) => c.iid === auto && isCreature(c) && canAttack(c));
-    setAttackers(picked ? new Set([auto]) : new Set());
-    setBlocks({});
-    setPendingBlocker(null);
-    setHovered(null); // hovered card may have left play
-    // Deliberately keyed on the situation only: listing `game.players` would wipe the player's selection after every action.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.phase, game.turn, game.active]);
-
-  // Hide the hover preview while choosing a spell/trigger target (it blocks the prompt).
-  useEffect(() => {
-    if (sorceryIid || game.pending) setHovered(null);
-  }, [sorceryIid, game.pending]);
-
   // Click anywhere outside the preview card dismisses it. Needed on touch/hybrid
   // devices where a tap fires mouseenter (opening the preview) but never mouseleave,
   // so it would otherwise stay stuck open. Defer the listener one tick so the tap
@@ -236,31 +179,6 @@ export function Board() {
     // sorceries need a target — keep using click/targeting for those
   }
 
-  // Drag one of your ready creatures from your board onto the enemy's board: go to combat with it already
-  // picked as the attacker. Only creatures that can attack right now are draggable (not tapped, not
-  // summoning sick), and only in your Main phase.
-  function attackDraggable(c: CardInstance, side: PlayerId): boolean {
-    return (
-      side === localId &&
-      game.phase === 'main1' &&
-      myTurnToAct &&
-      !cardsLocked &&
-      !game.pending &&
-      !sorceryIid &&
-      isCreature(c) &&
-      canAttack(c)
-    );
-  }
-  function dropAttack(c: CardInstance, point: { x: number; y: number }) {
-    const zone = document.querySelector('.player-zone.opp');
-    if (!zone || !attackDraggable(c, localId)) return;
-    const r = zone.getBoundingClientRect();
-    if (point.x < r.left || point.x > r.right || point.y < r.top || point.y > r.bottom) return;
-    autoAttack.current = c.iid;
-    dispatch({ type: 'advance' }); // main1 -> combat_attack
-    if (useGame.getState().game?.phase !== 'combat_attack') autoAttack.current = null; // refused
-  }
-
   // Announce each new log entry as a transient center banner.
   const [announce, setAnnounce] = useState<{ id: number; text: string; ms?: number } | null>(null);
   const prevLogLen = useRef(game.log.length);
@@ -285,69 +203,10 @@ export function Board() {
     return () => clearTimeout(t);
   }, [announce, guided]);
 
-  // A planned block must stay true. (Defined AFTER the log-announce effect on purpose: effects run in
-  // order and the last setAnnounce wins, so the kill's own "Dread Maw dies" banner would otherwise
-  // hide this notice.) An instant cast during the step can kill an
-  // attacker (or a blocker), leaving an assignment the engine would reject: drop it now
-  // and say so, instead of letting Confirm fail with an error toast.
-  useEffect(() => {
-    if (game.phase !== 'combat_block') return;
-    const r = prune({ blocks, pending: pendingBlocker }, game);
-    if (r.sel.blocks !== blocks) setBlocks(r.sel.blocks);
-    if (r.sel.pending !== pendingBlocker) setPendingBlocker(r.sel.pending);
-    if (r.dropped) {
-      setAnnounce({ id: announceId.current++, text: '🛡 A planned block was removed — that creature is gone', ms: 2600 });
-    }
-  }, [game, blocks, pendingBlocker]);
-
-  // Auto-skip your combat when no creature can attack — notify with the reason,
-  // hold the banner ~3s, then advance past combat.
-  const autoSkipRef = useRef<string>('');
-  useEffect(() => {
-    const myTurn = !game.winner && (mode === 'hotseat' || game.active === myId);
-    if (game.phase !== 'combat_attack' || !myTurn || game.pending) return;
-    const creatures = game.players[game.active].battlefield.filter(isCreature);
-    if (creatures.filter(canAttack).length > 0) return; // a reason to attack — let the player choose
-    const key = `${game.turn}-${game.active}`;
-    if (autoSkipRef.current === key) return; // only once per combat
-    autoSkipRef.current = key;
-    const reason =
-      creatures.length === 0
-        ? 'no creatures to attack with'
-        : 'your creatures are not ready (summoning sick)';
-    setAnnounce({ id: announceId.current++, text: `⚔ Combat skipped — ${reason}`, ms: 3000 });
-    const t = setTimeout(
-      () => {
-        if (useGame.getState().game?.phase === 'combat_attack') dispatch({ type: 'advance' });
-      },
-      guided ? 2800 : 1500, // guided: linger so the learner sees why combat skipped
-    );
-    return () => clearTimeout(t);
-  }, [game, myId, mode, dispatch, guided]);
-
-  // Auto-resolve blocks when the defender has nothing that can block — no reason
-  // to defend, so let the damage through after a brief notice.
-  const autoBlockRef = useRef<string>('');
-  useEffect(() => {
-    const defender = opponentOf(game.active);
-    const myTurn = !game.winner && (mode === 'hotseat' || defender === myId);
-    if (game.phase !== 'combat_block' || !myTurn || game.pending) return;
-    // Nothing to decide: no creature can block any attacker (a flyer with no flyer or reach to meet it counts) and no
-    // affordable instant they might want to cast. The block banner is skipped for the same reason (blockStepIsEmpty).
-    if (!blockStepIsEmpty(game)) return;
-    const key = `${game.turn}-${defender}`;
-    if (autoBlockRef.current === key) return;
-    autoBlockRef.current = key;
-    setAnnounce({ id: announceId.current++, text: '🛡 No blockers — damage goes through', ms: 2200 });
-    const t = setTimeout(
-      () => {
-        if (useGame.getState().game?.phase === 'combat_block')
-          dispatch({ type: 'declareBlockers', blocks: {} });
-      },
-      guided ? 2800 : 1500,
-    );
-    return () => clearTimeout(t);
-  }, [game, myId, mode, dispatch, guided]);
+  // The two moves made for the player when there is nothing to decide (skip a combat with nothing to attack with, let damage through
+  // when nothing can block): autopilot.ts says what, this plays it. (After the log-announce effect on purpose: effects run in order
+  // and the last notice wins.)
+  useAutopilot(game, mode, myId, guided, dispatch, (text, ms) => setAnnounce({ id: announceId.current++, text, ms }));
 
   // Announce when an attack gets blocked — easy to miss otherwise, especially for
   // the attacker (the engine resolves the block silently). Runs after the
@@ -385,6 +244,53 @@ export function Board() {
   const opp = game.players[oppId];
   // What I may do with each card right now, asked of the engine (`legalActions`): see playOptions.ts. Empty when it is not my move.
   const opts = useMemo(() => playOptions(game, localId), [game, localId]);
+  // What the player is in the middle of (a spell waiting for its target, cycle / ability / equip / ninjutsu picks, the attackers
+  // chosen, the blocks planned) is one state machine, interaction.ts; it returns effects and this performs them.
+  const ctx: Ctx = { game, localId, myTurnToAct, cardsLocked, opts };
+  const perform = (e: Effect) => {
+    if (e.kind === 'dispatch') dispatch(e.action);
+    else if (e.kind === 'act') act(e.action);
+    else if (e.kind === 'announce') setAnnounce({ id: announceId.current++, text: e.text, ms: e.ms });
+    else denyTired(e.iid);
+  };
+  const [ix, send] = useInteraction(ctx, perform);
+  const aiming = ix.mode.kind === 'castTarget'; // a spell is waiting for its target
+  const cycleMode = ix.mode.kind === 'cycle';
+  const abilityMode = ix.mode.kind === 'ability';
+  const equipIid = ix.mode.kind === 'equip' ? ix.mode.iid : null;
+  const ninjaIid = ix.mode.kind === 'ninjutsu' ? ix.mode.ninja : null;
+  const attackers = useMemo(() => new Set(ix.attackers), [ix.attackers]);
+  const blocks = ix.blocks;
+  const pendingBlocker = ix.pending;
+  // A new situation (phase, turn, whose move) wipes the picks; a creature dragged onto the enemy's board arrives picked (see dropAttack).
+  useEffect(() => {
+    send({ type: 'situation' });
+    setHovered(null); // hovered card may have left play
+    // Deliberately keyed on the situation only: listing `game.players` would wipe the player's selection after every action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.phase, game.turn, game.active]);
+  // Whatever stopped being true because the game moved on (cycle / ability / equip picks, a planned block whose creature died) is
+  // dropped; the machine hands back the same state when nothing changed.
+  useEffect(() => {
+    send({ type: 'sync' });
+  }, [game, ix, myTurnToAct, opts, send]);
+  // Hide the hover preview while choosing a spell/trigger target (it blocks the prompt).
+  useEffect(() => {
+    if (aiming || game.pending) setHovered(null);
+  }, [aiming, game.pending]);
+
+  // Drag one of your ready creatures from your board onto the enemy's board: go to combat with it already picked as the attacker.
+  // Only creatures that can attack right now are draggable (not tapped, not summoning sick), and only in your Main phase.
+  const attackDraggable = (c: CardInstance, side: PlayerId) => canDragAttack(ix, ctx, c, side);
+  function dropAttack(c: CardInstance, point: { x: number; y: number }) {
+    const zone = document.querySelector('.player-zone.opp');
+    if (!zone || !attackDraggable(c, localId)) return;
+    const r = zone.getBoundingClientRect();
+    if (point.x < r.left || point.x > r.right || point.y < r.top || point.y > r.bottom) return;
+    send({ type: 'armAttack', iid: c.iid });
+    dispatch({ type: 'advance' }); // main1 -> combat_attack
+    if (useGame.getState().game?.phase !== 'combat_attack') send({ type: 'disarmAttack' }); // refused
+  }
   const attackingIids = new Set(game.combat?.attackers ?? []);
 
   // Is there any reason to show combat option buttons? Hide them otherwise.
@@ -395,13 +301,6 @@ export function Board() {
 
   // Block step, you defending: the live attackers drive the "who can block what" cues.
   const inBlock = game.phase === 'combat_block' && myTurnToAct && !game.winner && !game.pending; // (a paused Ninjutsu window belongs to the ATTACKER, who is not planning blocks)
-  // cycle mode ends as soon as it cannot apply (the phase moved on, something is pending, or it is not my move)
-  useEffect(() => {
-    if (cycleMode && (game.phase !== 'main1' || game.pending || !myTurnToAct)) setCycleMode(false);
-  }, [cycleMode, game.phase, game.pending, myTurnToAct]);
-  useEffect(() => {
-    if (abilityMode && (game.phase !== 'main1' || game.pending || !myTurnToAct)) setAbilityMode(false);
-  }, [abilityMode, game.phase, game.pending, myTurnToAct]);
   const liveAtk = inBlock ? liveAttackers(game) : [];
 
   // Guided mode: pick the ONE tip that matches the current situation (priority order).
@@ -422,7 +321,7 @@ export function Board() {
         text: `✦ ${triggerName} triggered! Tap a creature ${game.pending ? enterVerbFor(game.pending.def) : ''}.`,
         place: 'below',
       };
-    if (sorceryIid)
+    if (aiming)
       return {
         key: 'target',
         sel: '.center',
@@ -500,22 +399,7 @@ export function Board() {
     game.phase === 'combat_block' &&
     me.hand.some((c) => (getDef(c.def).type === 'instant' || hasKeyword(c, 'flash')) && canPlay(c));
 
-  // ---- click handlers ----
-
-  // While a spell awaits a target, which creatures are valid to click?
-  function sorceryTargetable(c: CardInstance): boolean {
-    if (!sorceryIid) return false;
-    const card = me.hand.find((h) => h.iid === sorceryIid);
-    const eff = card ? spellEffect(getDef(card.def), sorceryOpts) : undefined;
-    if (!canTargetCreature(localId, c, controllerOf(c.iid))) return false; // hexproof: not by the opponent's spells
-    if (eff?.type === 'destroy') return c.tapped; // Take Counter: tapped only
-    if (eff?.type === 'bite') return controllerOf(c.iid) !== localId; // a bite needs an opposing creature
-    return true; // damage / buff: any creature
-  }
-  // which side a creature on the battlefield belongs to
-  function controllerOf(iid: string): PlayerId {
-    return me.battlefield.some((x) => x.iid === iid) ? localId : opponentOf(localId);
-  }
+  // ---- click handlers: every tap goes to the interaction machine (`send`) ----
 
   // Is this hand card playable right now (turn, phase, mana, land-drop, targets)? The engine decides (playOptions).
   function canPlay(c: CardInstance): boolean {
@@ -535,12 +419,7 @@ export function Board() {
   const anyActivatable = me.battlefield.some(canActivate);
 
   // Equipment: one of MY equipment in play that I can pay to attach now; tap it, then the creature to put it on
-  const equipOpts = opts.equippable.size > 0 ? equipOptions(game, localId) : [];
   const canEquip = (c: CardInstance) => opts.equippable.has(c.iid);
-  const equipPossible = !!equipIid && opts.equippable.has(equipIid);
-  useEffect(() => {
-    if (equipIid && !equipPossible) setEquipIid(null); // the pick stopped being possible (phase moved on, mana spent, equipment gone)
-  }, [equipIid, equipPossible]);
 
   // Unearth: a creature in my graveyard, in my own main phase, whose unearth cost I can pay
   function canUnearth(c: CardInstance): boolean {
@@ -560,151 +439,9 @@ export function Board() {
     return r.left + r.width / 2 < window.innerWidth / 2 ? 'right' : 'left';
   }
 
-  // Loot: a card of mine must go; any card in my hand will do
-  const lootPick = game.pending?.kind === 'discard' && myTurnToAct;
-  // Ninjutsu: the window between blocks and damage, answered by me (the attacker): a ninja from my hand, then an unblocked attacker
-  const ninjaPick = game.pending?.kind === 'ninjutsu' && myTurnToAct;
-  const ninjaOpts = ninjaPick ? ninjutsuOptions(game) : [];
-  const isNinja = (c: CardInstance) => ninjaOpts.some((o) => o.ninja === c.iid);
-  useEffect(() => {
-    if (!ninjaPick) setNinjaIid(null);
-  }, [ninjaPick]);
-  function handHclick(c: CardInstance) {
-    if (ninjaPick) {
-      if (cardsLocked) return;
-      if (isNinja(c)) setNinjaIid((cur) => (cur === c.iid ? null : c.iid));
-      else setAnnounce({ id: announceId.current++, text: '⚠ Pick a ninja you can pay for', ms: 1800 });
-      return;
-    }
-    if (lootPick) {
-      if (!cardsLocked) dispatch({ type: 'resolveTrigger', target: c.iid });
-      return;
-    }
-    if (cycleMode) {
-      // the next card you tap is cycled (if it can be); either way the mode ends
-      if (!cardsLocked && canCycle(c)) act({ type: 'cycle', iid: c.iid });
-      setCycleMode(false);
-      return;
-    }
-    if (cardsLocked || !canPlay(c)) return; // greyed/unplayable cards are fully disabled
-    const def = getDef(c.def);
-    if (def.type === 'land') dispatch({ type: 'playLand', iid: c.iid });
-    else if (def.type === 'creature') dispatch({ type: 'castCreature', iid: c.iid });
-    else if (def.type === 'equipment') dispatch({ type: 'castEquipment', iid: c.iid });
-    else if (def.type === 'sorcery' || def.type === 'instant') {
-      if (def.x || def.kicker || def.modes) setCastOptsIid(c.iid); // choose the options first
-      else startCast(c.iid, {});
-    }
-  }
-  // Cast a spell with its options: straight away when its effect needs no target, else wait for one.
-  function startCast(iid: string, opts: CastOpts) {
-    const def = getDef(me.hand.find((h) => h.iid === iid)?.def ?? '');
-    const eff = spellEffect(def, opts);
-    if (eff && !needsTarget(eff)) dispatch({ type: 'castSorcery', iid, ...opts });
-    else {
-      setSorceryOpts(opts);
-      setSorceryIid(iid);
-    }
-  }
-  // The target is chosen: cast. A ward creature makes it dearer, which is said up front rather than failing.
-  function castAt(target: Target) {
-    const card = me.hand.find((h) => h.iid === sorceryIid);
-    if (!sorceryIid || !card) return;
-    const need = castCost(game, localId, getDef(card.def), { ...sorceryOpts, target });
-    if (need > availableMana(me)) {
-      setAnnounce({ id: announceId.current++, text: `⚠ Ward: that costs ${need} mana`, ms: 2200 });
-      return;
-    }
-    dispatch({ type: 'castSorcery', iid: sorceryIid, target, ...sorceryOpts });
-    setSorceryIid(null);
-  }
-
   // the equipment attached to creature `c` on `pid`'s side (for the tag on the creature)
   function equipmentOn(pid: PlayerId, c: CardInstance): CardInstance[] {
     return game.players[pid].battlefield.filter((e) => isEquipment(e) && e.attachedTo === c.iid);
-  }
-  // tapping one of my equipment in play starts an equip: pick the creature next
-  function equipClick(e: CardInstance) {
-    if (cardsLocked) return;
-    if (!canEquip(e)) {
-      setAnnounce({ id: announceId.current++, text: '⚠ Equip needs your main phase, the mana, and a creature to put it on', ms: 2200 });
-      return;
-    }
-    setEquipIid((cur) => (cur === e.iid ? null : e.iid));
-  }
-
-  function creatureClick(c: CardInstance, side: PlayerId) {
-    if (cardsLocked) return; // the Attack phase banner is still playing
-    // An Edict is waiting on ME: only my own creatures can be sacrificed
-    if (game.pending?.kind === 'sacrifice' && myTurnToAct) {
-      if (side === localId) dispatch({ type: 'resolveTrigger', target: c.iid });
-      return;
-    }
-    // The Ninjutsu window: an unblocked attacker of mine is swapped for the ninja picked from my hand
-    if (game.pending?.kind === 'ninjutsu' && myTurnToAct) {
-      if (!ninjaIid) setAnnounce({ id: announceId.current++, text: '⚠ Pick a ninja in your hand first', ms: 1800 });
-      else if (side === localId && ninjaOpts.some((o) => o.ninja === ninjaIid && o.attacker === c.iid)) {
-        dispatch({ type: 'ninjutsu', ninja: ninjaIid, attacker: c.iid });
-        setNinjaIid(null);
-      } else setAnnounce({ id: announceId.current++, text: '⚠ Pick one of your UNBLOCKED attackers', ms: 1800 });
-      return;
-    }
-    // Resolving a pending Whipflash takes priority.
-    if (game.pending?.kind === 'enter' && myTurnToAct) {
-      if (c.iid !== game.pending.source && canTargetCreature(localId, c, side)) dispatch({ type: 'resolveTrigger', target: c.iid });
-      else if (c.iid !== game.pending.source) setAnnounce({ id: announceId.current++, text: '⚠ That creature has hexproof', ms: 2000 });
-      return;
-    }
-    // Equip mode: the equipment picked from my battlefield goes on this creature of mine
-    if (equipIid) {
-      if (side === localId && equipOpts.some((o) => o.equipment === equipIid && o.creature === c.iid)) act({ type: 'equip', equipment: equipIid, creature: c.iid });
-      setEquipIid(null);
-      return;
-    }
-    // Ability mode: the next creature of mine that can use its ability does; either way the mode ends
-    if (abilityMode) {
-      if (side === localId && canActivate(c)) act({ type: 'activate', iid: c.iid });
-      setAbilityMode(false);
-      return;
-    }
-    // Targeting a spell next.
-    if (sorceryIid) {
-      if (!sorceryTargetable(c)) return; // e.g. Take Counter needs a tapped creature
-      castAt({ kind: 'creature', iid: c.iid });
-      return;
-    }
-    if (!myTurnToAct) return;
-
-    // Your own creature that cannot attack yet: refuse with the tired shake + tear.
-    if (side === localId && c.summoningSick && (game.phase === 'main1' || game.phase === 'combat_attack')) {
-      denyTired(c.iid);
-      return;
-    }
-
-    if (game.phase === 'combat_attack' && side === localId) {
-      if (!canAttack(c)) return;
-      setAttackers((prev) => {
-        const next = new Set(prev);
-        if (next.has(c.iid)) next.delete(c.iid);
-        else next.add(c.iid);
-        return next;
-      });
-    } else if (game.phase === 'combat_block') {
-      // All of the block-planning rules live in blockSelection.ts (pure, tested, and
-      // built on the engine's own canBlock). This only routes the tap and shows why a
-      // pairing was refused.
-      const sel = { blocks, pending: pendingBlocker };
-      const r = side === localId ? tapBlocker(sel, game, c.iid) : tapAttacker(sel, game, c.iid);
-      if (r.sel.blocks !== blocks) setBlocks(r.sel.blocks);
-      if (r.sel.pending !== pendingBlocker) setPendingBlocker(r.sel.pending);
-      if (r.hint) setAnnounce({ id: announceId.current++, text: `⚠ ${r.hint}`, ms: 2600 });
-    }
-  }
-
-  function faceClick(side: PlayerId) {
-    if (sorceryIid) {
-      castAt({ kind: 'player', player: side });
-    }
   }
 
   // ---- render helpers ----
@@ -803,18 +540,11 @@ export function Board() {
                   inst={c}
                   arena
                   selected={attackers.has(c.iid) || pendingBlocker === c.iid || !!blocks[c.iid]}
-                  targetable={
-                    sorceryTargetable(c) ||
-                    (game.pending?.kind === 'enter' && c.iid !== game.pending.source && canTargetCreature(localId, c, side)) ||
-                    (game.pending?.kind === 'sacrifice' && myTurnToAct && side === localId) ||
-                    (abilityMode && side === localId && canActivate(c)) ||
-                    (!!equipIid && side === localId && equipOpts.some((o) => o.equipment === equipIid && o.creature === c.iid)) ||
-                    (ninjaPick && !!ninjaIid && side === localId && ninjaOpts.some((o) => o.ninja === ninjaIid && o.attacker === c.iid))
-                  }
+                  targetable={creatureTargetable(ix, ctx, c, side)}
                   // With a blocker waiting for its target, dim the attackers it cannot legally
                   // block (e.g. a flyer vs a ground creature) so that is clear BEFORE the tap.
                   dim={!!pendingBlockerCard && attackingIids.has(c.iid) && !canBlock(pendingBlockerCard, c)}
-                  onClick={() => creatureClick(c, side)}
+                  onClick={() => send({ type: 'creatureTap', iid: c.iid, side })}
                   draggable={attackDraggable(c, side)}
                   onDragChange={(on) => setAtkDrag(on ? c.iid : null)}
                   onDrop={(point) => dropAttack(c, point)}
@@ -890,7 +620,7 @@ export function Board() {
               <div key={e.iid} className="equip-item">
                 <CardView
                   inst={e}
-                  onClick={mineE ? () => equipClick(e) : undefined}
+                  onClick={mineE ? () => send({ type: 'equipTap', iid: e.iid }) : undefined}
                   greenGlow={mineE && (canEquip(e) || equipIid === e.iid)}
                   targetable={false}
                 />
@@ -917,12 +647,12 @@ export function Board() {
   // what the pending enter effect does to the creature you pick, in words (Whipflash hits it, a bounce sends it home)
   const enterVerb = game.pending?.kind === 'enter' ? enterVerbFor(game.pending.def) : '';
   const abilityBtn = anyActivatable ? (
-    <button onClick={() => setAbilityMode(true)} title="Use a creature's ability (mana, ping, heal...): tap this, then the creature">
+    <button onClick={() => send({ type: 'startAbility' })} title="Use a creature's ability (mana, ping, heal...): tap this, then the creature">
       ✦ Ability
     </button>
   ) : null;
   const cycleBtn = anyCyclable ? (
-    <button onClick={() => setCycleMode(true)} title="Pay a card's cycling cost and discard it from your hand to draw a card">
+    <button onClick={() => send({ type: 'startCycle' })} title="Pay a card's cycling cost and discard it from your hand to draw a card">
       ⟳ Cycle
     </button>
   ) : null;
@@ -956,14 +686,7 @@ export function Board() {
         <div className="actions">
           <span className="prompt">✦ Ninjutsu — {ninjaIid ? 'tap one of your unblocked attackers to swap it out' : 'tap a ninja in your hand, or skip'}</span>
           <HelpLink page="ninjutsu" onOpen={openHelp} />
-          <button
-            onClick={() => {
-              setNinjaIid(null);
-              dispatch({ type: 'skipNinjutsu' });
-            }}
-          >
-            No ninjutsu
-          </button>
+          <button onClick={() => send({ type: 'skipNinjutsu' })}>No ninjutsu</button>
         </div>
       ) : (
         <div className="waiting">Opponent is deciding on ninjutsu…</div>
@@ -994,11 +717,11 @@ export function Board() {
         game.phase === 'mulligan' ? 'Opponent is deciding on their hand…' : mode === 'ai' ? 'AI is thinking…' : 'Waiting for opponent…';
       return <div className="waiting">{game.winner ? '' : who}</div>;
     }
-    if (sorceryIid) {
+    if (aiming) {
       return (
         <div className="actions">
           <span className="prompt">Choose a target…</span>
-          <button onClick={() => setSorceryIid(null)}>Cancel</button>
+          <button onClick={() => send({ type: 'cancelMode' })}>Cancel</button>
         </div>
       );
     }
@@ -1007,7 +730,7 @@ export function Board() {
         <div className="actions">
           <span className="prompt">⟳ Choose a card to cycle…</span>
           <HelpLink page="cycling" onOpen={openHelp} />
-          <button onClick={() => setCycleMode(false)}>Cancel</button>
+          <button onClick={() => send({ type: 'cancelMode' })}>Cancel</button>
         </div>
       );
     }
@@ -1016,7 +739,7 @@ export function Board() {
         <div className="actions">
           <span className="prompt">⚔ Choose a creature to equip…</span>
           <HelpLink page="equipment" onOpen={openHelp} />
-          <button onClick={() => setEquipIid(null)}>Cancel</button>
+          <button onClick={() => send({ type: 'cancelMode' })}>Cancel</button>
         </div>
       );
     }
@@ -1025,7 +748,7 @@ export function Board() {
         <div className="actions">
           <span className="prompt">✦ Choose a creature to use its ability…</span>
           <HelpLink page="activated" onOpen={openHelp} />
-          <button onClick={() => setAbilityMode(false)}>Cancel</button>
+          <button onClick={() => send({ type: 'cancelMode' })}>Cancel</button>
         </div>
       );
     }
@@ -1095,10 +818,7 @@ export function Board() {
           <div className="actions">
             {attackTotals && <CombatTallyChip t={attackTotals} />}
             <span className="prompt">⚔ Select creatures to attack</span>
-            <button
-              className="primary"
-              onClick={() => act({ type: 'declareAttackers', attackers: [...attackers] })}
-            >
+            <button className="primary" onClick={() => send({ type: 'confirmAttack' })}>
               Attack ({attackers.size})
             </button>
             <button onClick={() => act({ type: 'advance' })}>Skip Combat</button>
@@ -1135,22 +855,7 @@ export function Board() {
               </span>
               {instantHint}
             </div>
-            <button
-              className="primary"
-              onClick={() => {
-                // A blocker is selected but not yet pointed at an attacker — don't
-                // silently let the attack through; nudge the player to finish (or cancel).
-                if (pendingBlocker) {
-                  setAnnounce({
-                    id: announceId.current++,
-                    text: '⚠ Tap an attacker for your selected blocker (or tap the blocker again to cancel)',
-                    ms: 2600,
-                  });
-                  return;
-                }
-                act({ type: 'declareBlockers', blocks });
-              }}
-            >
+            <button className="primary" onClick={() => send({ type: 'confirmBlocks' })}>
               Confirm Blocks
             </button>
             <button onClick={() => act({ type: 'declareBlockers', blocks: {} })}>No Blocks</button>
@@ -1178,8 +883,8 @@ export function Board() {
             'board' +
             (depth ? ' depth-3d' : '') +
             (cardsLocked ? ' cards-locked' : '') +
-            (hold ? ' holding' : '') +
-            (myTurnToAct && game.phase === 'main1' && !sorceryIid && !game.pending && !game.winner
+            (held ? ' holding' : '') +
+            (myTurnToAct && game.phase === 'main1' && !aiming && !game.pending && !game.winner
               ? ' nudge-main'
               : '')
           }
@@ -1201,8 +906,8 @@ export function Board() {
               p={opp}
               side={oppId}
               mana={{ avail: availableMana(opp), total: opp.battlefield.filter(isLand).length }}
-              onFace={() => faceClick(oppId)}
-              targetable={!!sorceryIid}
+              onFace={() => send({ type: 'faceTap', side: oppId })}
+              targetable={playerTargetable(ix, ctx)}
               acting={!game.winner && actor === oppId}
               onGraveyard={() => setZone('oppGraveyard')}
             />
@@ -1230,10 +935,10 @@ export function Board() {
                     <CardView
                       key={c.iid}
                       inst={c}
-                      onClick={() => handHclick(c)}
-                      dim={cardsLocked || (ninjaPick ? !isNinja(c) : lootPick ? false : cycleMode ? !canCycle(c) : !canPlay(c))}
-                      greenGlow={lootPick || (ninjaPick && isNinja(c)) || ninjaIid === c.iid || (cycleMode && canCycle(c)) || (game.phase === 'combat_block' && (getDef(c.def).type === 'instant' || hasKeyword(c, 'flash')) && canPlay(c))}
-                      draggable={!cardsLocked && canPlay(c) && getDef(c.def).type !== 'sorcery' && getDef(c.def).type !== 'instant'}
+                      onClick={() => send({ type: 'handTap', iid: c.iid })}
+                      dim={handView(ix, ctx, c).dim}
+                      greenGlow={handView(ix, ctx, c).glow}
+                      draggable={handView(ix, ctx, c).draggable}
                       onDragChange={setDragActive}
                       onDrop={(point) => dropPlay(c, point)}
                     />
@@ -1252,8 +957,8 @@ export function Board() {
                   p={me}
                   side={localId}
                   mana={{ avail: availableMana(me), total: me.battlefield.filter(isLand).length }}
-                  onFace={() => faceClick(localId)}
-                  targetable={!!sorceryIid}
+                  onFace={() => send({ type: 'faceTap', side: localId })}
+                  targetable={playerTargetable(ix, ctx)}
                   acting={!game.winner && actor === localId}
                   self
                 />
@@ -1289,7 +994,7 @@ export function Board() {
         <PhaseBanner game={live} localId={liveLocal} guided={guided} onLock={lock} />
 
         <AnimatePresence>
-          {hovered && !sorceryIid && !game.pending && (
+          {hovered && !aiming && !game.pending && (
             <CardPreview key={hovered.iid} inst={hovered} side={previewSide(hovered.iid)} />
           )}
         </AnimatePresence>
@@ -1329,17 +1034,13 @@ export function Board() {
           )}
         </AnimatePresence>
 
-        {castOptsIid && me.hand.some((h) => h.iid === castOptsIid) && !game.pending && (
+        {ix.mode.kind === 'castOptions' && me.hand.some((h) => h.iid === (ix.mode as { iid: string }).iid) && !game.pending && (
           <CastOptions
-            def={getDef(me.hand.find((h) => h.iid === castOptsIid)!.def)}
+            def={getDef(me.hand.find((h) => h.iid === (ix.mode as { iid: string }).iid)!.def)}
             mana={availableMana(me)}
-            onCancel={() => setCastOptsIid(null)}
+            onCancel={() => send({ type: 'cancelMode' })}
             onHelp={() => openHelp('cast-options')}
-            onCast={(o) => {
-              const iid = castOptsIid;
-              setCastOptsIid(null);
-              startCast(iid, o);
-            }}
+            onCast={(o) => send({ type: 'castChosen', opts: o })}
           />
         )}
         {game.pending?.kind === 'scry' && myTurnToAct && me.library[game.pending.seen ?? 0] && (
