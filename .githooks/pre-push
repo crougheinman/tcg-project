@@ -1,0 +1,3 @@
+#!/bin/sh
+# Docs gate (docs/GIT_CHECKS.md): every commit being pushed must touch CLAUDE.md and a file under docs/.
+exec node tools/check-docs.mjs --push

@@ -11,7 +11,7 @@ deterministic engine, an in-browser heuristic AI, online PvP over Supabase Realt
 for UI state, Capacitor for mobile. Hosted on Vercel. CI (`.github/workflows/ci.yml`) runs tsc, tests and build on PRs and pushes. Deeper docs: `docs/card-art.md` (card art style guide and prompts), `README.md` (setup),
 `ARCHITECTURE.md` (how it works and why, with a "what changed and what it found" log), `docs/LORE.md` (the world,
 the 8 decks, card flavour), `docs/MECHANICS_PLAN.md` (the mechanics roadmap: Phases 0-3 done; Phase 4 is built in parts, 4a-4i done; Equipment has two printed cards),
-`tools/qa/README.md` (the QA harness), `docs/REFACTOR_PLAN.md` (proposed phased refactor of the UI, store and docs; not started).
+`tools/qa/README.md` (the QA harness), `docs/REFACTOR_PLAN.md` (proposed phased refactor of the UI, store and docs; not started), `docs/GIT_CHECKS.md` (the docs gate on commits and pushes).
 
 ## Commands
 
@@ -25,6 +25,8 @@ npm run qa:fuzz       # engine fuzz vs an independent oracle (SEEDS=100 for the 
 N=80 npm run qa:winrate   # AI-vs-AI deck win rates (balance); use N>=40, margin ~ +/-4 points at 80
 npm run qa:scenarios  # real-browser scenarios (needs dev server + Playwright)
 npm run qa:smoke      # 8 real matches, every deck twice (needs dev server + Playwright)
+npm run test:tools    # tests for tools/check-docs.mjs (node's built-in runner)
+npm run check:docs -- origin/main..HEAD   # the docs gate over a range (see docs/GIT_CHECKS.md)
 node tools/qa/manual-shots.cjs   # regenerate the Field Manual's board screenshots (dev server + Playwright + Pillow)
 npm i --no-save @electric-sql/pglite && node tools/qa/stats-sql.cjs   # run the match_stats migration in a real Postgres and check who may read / write (no Supabase needed)
 node tools/qa/online-match.cjs   # two real tabs: Find a match -> ready -> countdown -> an online match, through the dev-only local realtime (dev server + Playwright)
@@ -215,6 +217,10 @@ Effect art (cut-in faces) lives in `public/ui/` (`blitz-face.webp`, `grave-grin.
 ## Workflow rules from the owner
 
 - **Update this file with every change** (see below).
+- **Docs gate: every commit must touch `CLAUDE.md` AND a file under `docs/`** (merge commits excepted). Enforced by the
+  `.githooks/pre-commit` and `pre-push` hooks (switched on by `npm install` via `prepare`; `npm run hooks` by hand) and by the
+  `docs` job in CI, which has no bypass. Details, bypass and setup: `docs/GIT_CHECKS.md`. Commit by concern still applies, but each
+  concern's commit carries its own doc line (no separate art-only or code-only commits).
 - **Never open a pull request unless asked.** When one is opened, assign it to `crougheinman`.
 - Commit and push only when asked. "push to main" = commit pending work, then `git push origin HEAD:main`.
 - **Push to `main` only when the owner says so** ("push to main"); otherwise commit and push to the working
@@ -240,6 +246,7 @@ Effect art (cut-in faces) lives in `public/ui/` (`blitz-face.webp`, `grave-grin.
 
 ## Change log (newest first; add a line per change)
 
+- Docs gate: a git check that every commit touches `CLAUDE.md` and a file under `docs/` (`tools/check-docs.mjs`, tracked hooks in `.githooks/` installed by `prepare`, a `docs` job in CI, 4 node tests, documented in `docs/GIT_CHECKS.md`). Merge commits are skipped; CI has no bypass. Checked against real history (the lint-fix commit, which touched no doc, is correctly flagged).
 - Fixed the failing CI lint step (two `react-hooks/exhaustive-deps` warnings, zero allowed): `BoardFx` `showCue` / `flushCues` are now `useCallback`s (they read only the store and a ref, so they are stable) and are listed in the effects' deps; `Board`'s selection-reset effect stays keyed on phase / turn / active on purpose (listing `game.players` would wipe the selection after every action), with an explanatory `eslint-disable-next-line`. Lint, tsc and all 643 tests pass locally.
 - Moved `LORE.md` and `card-art.md` into `docs/`; references in this file updated (the docs themselves reference each other by bare name, which still resolves inside `docs/`). Docs only; no code changed.
 - `docs/REFACTOR_PLAN.md`: a phased refactoring plan (safety net, mechanical splits, UI asks the engine, interaction reducer, pure fx cues, optional store/engine split). Docs only; no code changed.

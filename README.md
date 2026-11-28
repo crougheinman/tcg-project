@@ -22,6 +22,9 @@ npx tsc --noEmit # type-check (also runs as part of `npm run build`)
 npm run build    # type-check + production build into dist/
 ```
 
+`npm install` also switches on the repo's git hooks: every commit and push must touch `CLAUDE.md` and a file under `docs/`
+(see `docs/GIT_CHECKS.md`).
+
 ## Online PvP (optional, free)
 
 1. Create a free project at https://supabase.com

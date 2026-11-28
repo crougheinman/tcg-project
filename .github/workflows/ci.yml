@@ -6,6 +6,25 @@ on:
   pull_request:
 
 jobs:
+  # Every commit must touch CLAUDE.md and a file under docs/ (docs/GIT_CHECKS.md). Merge commits are skipped.
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --test tools/
+      - name: Every commit touches CLAUDE.md and docs/
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            node tools/check-docs.mjs "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            node tools/check-docs.mjs "${{ github.event.before }}..${{ github.sha }}"
+          fi
+
   test:
     runs-on: ubuntu-latest
     steps:
