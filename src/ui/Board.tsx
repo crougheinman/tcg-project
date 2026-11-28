@@ -189,6 +189,8 @@ export function Board() {
     setBlocks({});
     setPendingBlocker(null);
     setHovered(null); // hovered card may have left play
+    // Deliberately keyed on the situation only: listing `game.players` would wipe the player's selection after every action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.phase, game.turn, game.active]);
 
   // Hide the hover preview while choosing a spell/trigger target (it blocks the prompt).

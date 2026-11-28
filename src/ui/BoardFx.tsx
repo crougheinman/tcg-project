@@ -184,23 +184,26 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
     return () => setCharges((c) => c.filter((x) => x.id !== id));
   }, [charging]);
 
-  const showCue = (cue: MomentCue) =>
-    useGame.getState().pushSpotlight({
-      card: cue.card,
-      ownerId: cue.ownerId,
-      label: cue.label,
-      ms: TRIGGER_CUTIN_MS,
-      cutIn: cue.kind,
-    });
-  const flushCues = () => {
+  // Both read only the store and a ref, so they are stable: the effects below can list them without re-running.
+  const showCue = useCallback(
+    (cue: MomentCue) =>
+      useGame.getState().pushSpotlight({
+        card: cue.card,
+        ownerId: cue.ownerId,
+        label: cue.label,
+        ms: TRIGGER_CUTIN_MS,
+        cutIn: cue.kind,
+      }),
+    [],
+  );
+  const flushCues = useCallback(() => {
     for (const cue of parkedCues.current.splice(0)) showCue(cue);
-  };
+  }, [showCue]);
   const wasLocked = useRef(false);
   useEffect(() => {
     if (wasLocked.current && !locked) flushCues();
     wasLocked.current = locked;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked]);
+  }, [locked, flushCues]);
 
   // Spawn three.js particle bursts on damage (face + surviving creatures).
   useEffect(() => {
@@ -723,7 +726,7 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
       }
     }
     creatureRects.current = rects;
-  }, [game, later, clearAll]);
+  }, [game, later, clearAll, showCue, flushCues]);
 
   useEffect(() => {
     if (!spellFx) return;

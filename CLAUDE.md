@@ -30,6 +30,8 @@ npm i --no-save @electric-sql/pglite && node tools/qa/stats-sql.cjs   # run the 
 node tools/qa/online-match.cjs   # two real tabs: Find a match -> ready -> countdown -> an online match, through the dev-only local realtime (dev server + Playwright)
 ```
 
+With a `.env.local` holding Supabase keys, `src/net/__tests__/queue.test.ts` and `room.test.ts` fail to load on Node 20 ("without native WebSocket support"): the real client gets created. CI has no `.env.local` and passes; rename the file while running `npm test` locally.
+
 Local environment gaps (not bugs): `jsdom` / `@testing-library/react` are not installed in some checkouts, so the
 `ui` vitest project and store tests that need a DOM do not run there, and `tsc` reports 2
 `@testing-library/react` import errors. Run `npm install` to get them. Preview config: `.claude/launch.json`
@@ -234,13 +236,11 @@ Effect art (cut-in faces) lives in `public/ui/` (`blitz-face.webp`, `grave-grin.
 
 ## Known issues
 
-- `npm run lint` currently reports two `react-hooks/exhaustive-deps` warnings, both from the owner's recent commits: `src/ui/Board.tsx`
-  ~line 154 (missing `game.players` in a `useEffect`) and `src/ui/BoardFx.tsx` ~line 694 (missing `flushCues`). The lint script
-  allows zero warnings, so fix them (carefully: each changes when its effect runs) before relying on lint.
 - Not done: keyword badges on board cards; the full 56-match browser pass has not been run since the mechanics phases.
 
 ## Change log (newest first; add a line per change)
 
+- Fixed the failing CI lint step (two `react-hooks/exhaustive-deps` warnings, zero allowed): `BoardFx` `showCue` / `flushCues` are now `useCallback`s (they read only the store and a ref, so they are stable) and are listed in the effects' deps; `Board`'s selection-reset effect stays keyed on phase / turn / active on purpose (listing `game.players` would wipe the selection after every action), with an explanatory `eslint-disable-next-line`. Lint, tsc and all 643 tests pass locally.
 - `docs/REFACTOR_PLAN.md`: a phased refactoring plan (safety net, mechanical splits, UI asks the engine, interaction reducer, pure fx cues, optional store/engine split). Docs only; no code changed.
 - Online chat closes itself once a message is sent: a quick message or emoji chip, Enter, or the Send button all send and close the panel (`ChatDock.tsx` `send`); an empty message does nothing and leaves it open. The **Activity** panel is now switchable in the game menu (store `showLog` / `setShowLog`, persisted as `showLog`, default ON; off removes the panel entirely, so its collapsed chip is gone too); the manual's "Reading the board" page says so. The game menu had grown to seven rows and no longer fit a landscape phone (541 px tall in a 390 px window, so Sound could not be reached; the extra rows from Share Stats and Activity tipped it): it now scrolls inside the window (`max-height: calc(100dvh - 16px)`) and packs tighter under 560 px of height. 8 new tests (`src/ui/__tests__/chatDock.test.tsx`: quick message, emoji, Enter, Send all close; empty stays open; reopen works; plus the persisted switch in `gameStore.test.ts`; three mutations each caught). Real browser: the Activity switch off / on, remembered across a reload and a new game, at desktop and 320x568; chat across two online tabs (a quick message and a typed line each closed the panel and showed as a bubble on the other tab); the menu on a landscape phone with Sound reachable. Also run: lint (the two known warnings), tsc, 643 tests, scenarios 40/40 and smoke 8/8 clean.
 
