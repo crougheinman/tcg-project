@@ -1,6 +1,6 @@
 # Refactoring plan
 
-Status: Phases 0-4 done (see their notes below); Phase 5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
+Status: Phases 0-5 done (see their notes below; Phase 5 was done in part, and what was left out is listed in its note). Written after a read-only survey (file sizes, hook counts, layering, bundle
 output, and `Board.tsx` read section by section through its comments; not every file was read in full).
 
 ## Principles
@@ -46,7 +46,7 @@ Pain, in order of cost:
 | 2 | **UI asks the engine (DONE).** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
 | 3 | **Interaction as a reducer (DONE, partly: see the result note).** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
 | 4 | **Pure fx cues (DONE).** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
-| 5 | **Store and engine structure (optional).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
+| 5 | **Store and engine structure (optional; DONE, in part).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
 
 Order notes: Phases 0 and 1 are safe at any time. Phase 2 has the best return for the least risk (it removes rules
 living in two places). Phase 3 is where most bugs will hide, so do it only with Phase 2 in place.
@@ -87,6 +87,18 @@ gate was stronger than "cue tests": `fxCues.node.test.ts` copies the old inline 
 20 mutations of `fxCues.ts` each fail a test. Not run: scenarios and smoke (no Playwright), phone widths, and the first-strike cinematic and a blocked
 clash in a real browser (an unblocked first-striker attack, a Scorch kill with a Pyre Adept trigger and the cast / trigger spotlights were driven for real; the
 rest is covered by the plan comparison, since the playing code is a straight transcription of the old code).
+
+Phase 5 result: `reducer.ts` (863 lines) is now the `applyAction` switch only (329 lines) over four modules, moved verbatim: `zones.ts` (moving cards, mana,
+tokens), `effects.ts` (`applyEffect` and the small triggers that call it), `deaths.ts` (deaths, Undying, static abilities, the life check) and `combat.ts` (combat
+damage, the end step, turn start, attack triggers). They import one way, so there is no cycle. Gate: the golden trace (224 games, every state fingerprint) unchanged,
+all engine tests, and `SEEDS=100` fuzz. The store's pure part moved to `src/store/telegraph.ts` (`telegraphFor`, `spotlightFor`, `phasePauseMs`, the `Telegraph` and
+`Spotlight` types), with tests; `gameStore.ts` went from 540 to 432 lines and keeps the timers, the net and the session. The card registry gained `registerCard` /
+`unregisterCard` / `patchCard`; 13 test files and the fuzz oracle's equipment setup use them, and ESLint forbids writing to `CARDS` anywhere else. **Left out on
+purpose:** (1) splitting the store into a separate "match session" object: the mode switch, the net handlers, the AI scheduler and the stats feed all close over the
+same `set` / `get`, so a split would mean threading them through a context with no behaviour gain and a real risk to PvP, and the timing logic that was worth
+isolating is now isolated; (2) freezing the shipped card definitions: the fuzz oracle's keyword sprinkling edits shipped defs in place for its stress games and
+restores them, so a freeze would need that oracle rewritten around `patchCard` first. Not run: scenarios, smoke (no Playwright) and a PvP replay across two real
+clients (the replay path is `applyAction` on both sides, covered by the golden trace and fuzz, and the store's PvP tests pass).
 
 ## Not recommended
 

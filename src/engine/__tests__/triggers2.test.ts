@@ -4,7 +4,7 @@ import { applyAction } from '../reducer';
 import type { CardDef, CardInstance, GameState, Keyword } from '../types';
 import { needsCreatureChoice } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { power, toughness } from '../rules';
 
 // Phase 4b: Landfall, Morbid / second-spell bonuses, Battle cry, Exalted and attack triggers, on throwaway cards.
@@ -16,12 +16,12 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 /** Register a throwaway creature and return a maker for it. */
 function creature(p: number, t: number, extra: Partial<CardDef> = {}, kws: Keyword[] = [], cost = 1) {
   const id = `trig2_${n++}`;
-  CARDS[id] = { id, name: `T${p}/${t}`, type: 'creature', cost, power: p, toughness: t, keywords: kws, ...extra };
+  registerCard({ id, name: `T${p}/${t}`, type: 'creature', cost, power: p, toughness: t, keywords: kws, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 function spell(extra: Partial<CardDef>, cost = 1) {
   const id = `trig2_${n++}`;
-  CARDS[id] = { id, name: 'Spell', type: 'sorcery', cost, ...extra } as CardDef;
+  registerCard({ id, name: 'Spell', type: 'sorcery', cost, ...extra } as CardDef);
   return (owner: 'A' | 'B' = 'A') => inst(id, owner);
 }
 const lands = (k: number, owner: 'A' | 'B' = 'A') => Array.from({ length: k }, () => inst('aether_well', owner));

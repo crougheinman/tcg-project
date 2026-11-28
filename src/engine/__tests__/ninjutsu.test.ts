@@ -3,7 +3,7 @@ import { createInitialState } from '../state';
 import { applyAction } from '../reducer';
 import type { CardDef, CardInstance, GameState } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { actorOf, availableMana, legalActions } from '../rules';
 import { pickAction } from '../../ai/ai';
 
@@ -15,7 +15,7 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function creature(p: number, t: number, extra: Partial<CardDef> = {}) {
   const id = `nj_${n++}`;
-  CARDS[id] = { id, name: `N${p}/${t}`, type: 'creature', cost: 2, power: p, toughness: t, ...extra };
+  registerCard({ id, name: `N${p}/${t}`, type: 'creature', cost: 2, power: p, toughness: t, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 const lands = (k: number) => Array.from({ length: k }, () => inst('aether_well'));

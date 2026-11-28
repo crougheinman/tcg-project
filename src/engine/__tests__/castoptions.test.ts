@@ -4,7 +4,7 @@ import { applyAction } from '../reducer';
 import type { CardDef, CardInstance, GameState } from '../types';
 import { needsCreatureChoice } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { availableMana, castCost, legalActions } from '../rules';
 import { pickAction } from '../../ai/ai';
 
@@ -16,12 +16,12 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function spell(extra: Partial<CardDef>, cost = 1, type: 'sorcery' | 'instant' = 'sorcery') {
   const id = `co_${n++}`;
-  CARDS[id] = { id, name: 'Spell', type, cost, ...extra } as CardDef;
+  registerCard({ id, name: 'Spell', type, cost, ...extra } as CardDef);
   return (owner: 'A' | 'B' = 'A') => inst(id, owner);
 }
 function creature(extra: Partial<CardDef> = {}) {
   const id = `co_${n++}`;
-  CARDS[id] = { id, name: 'Body', type: 'creature', cost: 1, power: 2, toughness: 2, ...extra };
+  registerCard({ id, name: 'Body', type: 'creature', cost: 1, power: 2, toughness: 2, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 const lands = (k: number, owner: 'A' | 'B' = 'A') => Array.from({ length: k }, () => inst('aether_well', owner));

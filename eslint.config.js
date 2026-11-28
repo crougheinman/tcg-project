@@ -49,6 +49,21 @@ export default tseslint.config(
     },
   },
   {
+    // The card registry changes in one place: `registerCard` / `unregisterCard` / `patchCard` (src/cards/cards.ts). The fuzz oracle's
+    // keyword sprinkling (it edits shipped defs for a stress game and restores them) is the one deliberate exception.
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['src/cards/cards.ts', 'tools/qa/engine-fuzz.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...["AssignmentExpression[left.object.name='CARDS']", "AssignmentExpression[left.object.object.name='CARDS']", "UnaryExpression[operator='delete'][argument.object.name='CARDS']", "UnaryExpression[operator='delete'][argument.object.object.name='CARDS']"].map((selector) => ({
+          selector,
+          message: 'Do not write to CARDS: use registerCard / unregisterCard / patchCard from src/cards/cards.ts.',
+        })),
+      ],
+    },
+  },
+  {
     // Tests and tooling: node globals, and `any` is fine in a fixture.
     files: ['**/__tests__/**', '*.config.{ts,js}'],
     languageOptions: { globals: { ...globals.node } },

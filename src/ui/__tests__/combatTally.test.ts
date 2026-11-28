@@ -3,14 +3,14 @@ import { createInitialState } from '../../engine/state';
 import { applyAction } from '../../engine/reducer';
 import { canBlock } from '../../engine/rules';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { registerCard } from '../../cards/cards';
 import type { CardInstance, Keyword } from '../../engine/types';
 import { attackTally, blockTally, strikeDamage } from '../combatTally';
 
 let n = 0;
 function creature(p: number, t: number, kws: Keyword[] = [], owner: 'A' | 'B' = 'A'): CardInstance {
   const id = `tallytest_${n++}`;
-  CARDS[id] = { id, name: id, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws };
+  registerCard({ id, name: id, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws });
   return { iid: `y${n++}`, def: id, owner, tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false };
 }
 

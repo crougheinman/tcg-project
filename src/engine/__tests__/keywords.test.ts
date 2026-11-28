@@ -4,7 +4,7 @@ import { applyAction } from '../reducer';
 import { blockError, canBlock, duel } from '../rules';
 import type { CardInstance, GameState, Keyword } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { pickAction } from '../../ai/ai';
 import { KEYWORD_INFO } from '../../cards/keywords';
 
@@ -15,7 +15,7 @@ let n = 0;
 /** Register a test-only creature and return a factory for instances of it. */
 function creature(p: number, t: number, kws: Keyword[] = []) {
   const id = `kwtest_${n++}`;
-  CARDS[id] = { id, name: `T${p}/${t} ${kws.join('+') || 'vanilla'}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws };
+  registerCard({ id, name: `T${p}/${t} ${kws.join('+') || 'vanilla'}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws });
   return (over: Partial<CardInstance> = {}, owner: 'A' | 'B' = 'A'): CardInstance => ({
     iid: `k${n++}`, def: id, owner, tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false, ...over,
   });

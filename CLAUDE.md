@@ -46,10 +46,14 @@ the change (below). Playwright is not a project dependency; it must exist where 
 
 - **`src/engine`**: the rules. `applyAction(state, action)` is a pure, validated reducer; `rules.ts` holds
   `actorOf` (who may act now), `legalActions`, `validateAction`, combat helpers (`strikesIn`, `splitDamage`,
-  `duel`, `blockError`/`canBlock`); `state.ts` builds games (`createInitialState(..., { mulligan })`).
+  `duel`, `blockError`/`canBlock`); `state.ts` builds games (`createInitialState(..., { mulligan })`). `reducer.ts` is only the `applyAction`
+  switch; what an action does lives by domain: `zones.ts` (moving cards, paying mana, tokens), `effects.ts` (`applyEffect`, the one switch
+  over `Effect`, plus landfall / bonus / sacrifice), `deaths.ts` (deaths, dies triggers, Undying, static abilities, the life check),
+  `combat.ts` (combat damage, end step, turn start, attack triggers). They import one way (zones <- effects <- deaths <- combat <- reducer), with no cycle.
 - **`src/ai`**: ranks `legalActions`; judges blocks with `duel`; never invents moves.
-- **`src/store/gameStore.ts`**: the only place with side effects (timers, net, storage). Telegraphs (cast
-  windows, charge-ups, AI pauses) live here and in `src/ui/fxTiming.ts`.
+- **`src/store/gameStore.ts`**: the only place with side effects (timers, net, storage). What it decides about TIME is pure and lives in
+  `src/store/telegraph.ts` (`telegraphFor`: does a cast telegraph, `spotlightFor`: which card floats, `phasePauseMs`: how long the AI waits),
+  with its numbers in `src/ui/fxTiming.ts`; the store only owns the timers and applies those answers.
 - **`src/ui`**: `Board.tsx` and friends; `BoardFx` is a read-only visual layer: `fxCues.ts` is the ONE pure diff of two game states into an `FxPlan` (what to show and when, every delay already worked out; it calls `momentCues` / `zoneCues` / `triggerCues`; tested against a copy of the old inline diff over whole games), and `BoardFx` only finds the elements, starts the animations and owns the timers, so a new effect is a field in `FxPlan` plus a test, not another branch in the effect; pure helpers
   (`blockSelection`, `combatTally`, `phaseInfo`, `resultStats`) are unit-tested in the jsdom project. **The board asks the engine and
   keeps no rules of its own:** `playOptions.ts` turns `legalActions` into card-id sets (what is playable / cyclable / ...);
@@ -156,10 +160,13 @@ the change (below). Playwright is not a project dependency; it must exist where 
    action in PvP; the AI-pause and telegraph delays are vs AI / hotseat only.
 5. **1:1 blocking.** Menace / gang blocks are out of scope (they break the block planner).
 6. **Tokens** never go to the graveyard (they still trigger dies effects), and neither does an unearthed creature (it is exiled). Dead creatures drop all buffs (Undying then gives the returned creature its own +1/+1 counter).
-7. **Cards are data.** New mechanics go in `types.ts` (`Effect`, `CardDef`, `Keyword`) and the engine, with the
+7. **The card registry changes in one place.** Nothing writes to `CARDS` at runtime. A test that needs a card of its own uses `registerCard` /
+   `unregisterCard` / `patchCard` from `src/cards/cards.ts` (`patchCard` returns the function that undoes it; a test card can never take a shipped
+   card's id); ESLint forbids writing to `CARDS` anywhere else (the fuzz oracle's keyword sprinkling is the one exception).
+8. **Cards are data.** New mechanics go in `types.ts` (`Effect`, `CardDef`, `Keyword`) and the engine, with the
    player-facing text in `cards/keywords.ts`. Card data constraints are enforced by tests (e.g. what a dies
    trigger may need, flashback only on untargeted spells, deck copy limit `MAX_COPIES` = 6).
-8. **Seat colours:** cyan (`--me`) is the local player, red (`--foe`) is the enemy, everywhere.
+9. **Seat colours:** cyan (`--me`) is the local player, red (`--foe`) is the enemy, everywhere.
 
 ## Testing and QA: what to run when
 

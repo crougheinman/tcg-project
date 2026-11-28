@@ -3,7 +3,7 @@ import { createInitialState } from '../state';
 import { applyAction } from '../reducer';
 import type { CardDef, CardInstance, GameState, Keyword } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { actorOf, legalActions, legalTargets } from '../rules';
 import { pickAction } from '../../ai/ai';
 
@@ -15,12 +15,12 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function creature(p: number, t: number, extra: Partial<CardDef> = {}, kws: Keyword[] = [], cost = 1) {
   const id = `ch_${n++}`;
-  CARDS[id] = { id, name: `C${p}/${t}`, type: 'creature', cost, power: p, toughness: t, keywords: kws, ...extra };
+  registerCard({ id, name: `C${p}/${t}`, type: 'creature', cost, power: p, toughness: t, keywords: kws, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 function spell(extra: Partial<CardDef>, cost = 0, type: 'sorcery' | 'instant' = 'sorcery') {
   const id = `ch_${n++}`;
-  CARDS[id] = { id, name: 'Spell', type, cost, ...extra } as CardDef;
+  registerCard({ id, name: 'Spell', type, cost, ...extra } as CardDef);
   return (owner: 'A' | 'B' = 'A') => inst(id, owner);
 }
 function base(): GameState {

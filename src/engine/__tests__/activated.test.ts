@@ -4,7 +4,7 @@ import { applyAction } from '../reducer';
 import type { ActivatedAbility, CardDef, CardInstance, GameState } from '../types';
 import { needsTarget } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { availableMana, legalActions, activateError } from '../rules';
 import { pickAction } from '../../ai/ai';
 
@@ -16,7 +16,7 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function creature(activated: ActivatedAbility, extra: Partial<CardDef> = {}) {
   const id = `act_${n++}`;
-  CARDS[id] = { id, name: 'Actor', type: 'creature', cost: 1, power: 1, toughness: 1, activated, ...extra };
+  registerCard({ id, name: 'Actor', type: 'creature', cost: 1, power: 1, toughness: 1, activated, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 const lands = (k: number, owner: 'A' | 'B' = 'A', tapped = false) => Array.from({ length: k }, () => inst('aether_well', owner, { tapped }));

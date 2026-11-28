@@ -1,36 +1,18 @@
 import { create } from 'zustand';
 import { createInitialState } from '../engine/state';
 import { applyAction } from '../engine/reducer';
-import type { Action, CardInstance, GameState, PlayerId, Target } from '../engine/types';
-import { actorOf, blitzCue, isFlashCast } from '../engine/rules';
+import type { Action, GameState, PlayerId } from '../engine/types';
+import { actorOf } from '../engine/rules';
 import { cuesFor } from '../audio/cues';
 import { isMuted, playCues, setMuted as persistMuted } from '../audio/sfx';
 import { DECK_LIST, deckById, randomDeck } from '../cards/decks';
 import { isCustomId, resolveDeck } from '../cards/customDecks';
 import { readDepth, saveDepth } from '../ui/depth';
 import { combatHoldMs } from '../ui/firstStrike';
-import { isIaijutsuOnHana } from '../ui/cinematics';
-import { blockStepIsEmpty } from '../ui/phaseInfo';
-import { CARDS, getDef } from '../cards/cards';
+import { CARDS } from '../cards/cards';
 import { aiShouldAct, pickAction } from '../ai/ai';
-import {
-  CAST_MS,
-  CHARGE_MS,
-  CHARGE_SPELLS,
-  CUTIN_MS,
-  CUTINS,
-  FLASH_CUTINS,
-  type CutInKind,
-  HEAL_MS,
-  HEAL_SPELLS,
-  PHASE_PAUSE_MS,
-  END_PAUSE_MS,
-  SKILL_CREATURES,
-  skillMs,
-  SMOKE_MS,
-  SMOKE_SPELLS,
-  IAIJUTSU_MS,
-} from '../ui/fxTiming';
+import { CAST_MS } from '../ui/fxTiming';
+import { phasePauseMs, spotlightFor, telegraphFor, type Spotlight, type Telegraph } from './telegraph';
 import type { MatchConnection } from '../net/match';
 import { rejoinMatch } from '../net/match';
 import { supabase } from '../net/supabase';
@@ -40,6 +22,8 @@ import type { StatsClient } from '../stats/send';
 import { createStatsSession } from '../stats/session';
 import { APP_VERSION } from '../version';
 import { clearMatch, loadMatch } from '../net/resume';
+
+export type { Spotlight, Telegraph } from './telegraph';
 
 export type Mode = 'menu' | 'ai' | 'hotseat' | 'pvp';
 
@@ -88,13 +72,7 @@ interface Store {
   // stays on the board — it resolves only when the telegraph finishes.
   //   kind 'charge' -> Cinderbolt/Scorch/Pyroblast charge orb at the caster.
   //   kind 'smoke'  -> Grasp/Withering smoke at the target, then debris/wither.
-  charging: {
-    casterId: PlayerId;
-    def: string;
-    kind: 'charge' | 'smoke' | 'heal' | 'cast';
-    ms: number;
-    target?: Target;
-  } | null;
+  charging: Telegraph | null;
   // Cards currently floating in the cast spotlight (a spell or creature skill being cast).
   // Purely visual; in PvP they play WITHOUT delaying the effect (lockstep timing).
   spotlights: Spotlight[];
@@ -118,25 +96,6 @@ const AI_DELAY_GUIDED_MS = 1600; // guided mode: slower, so learners can read ea
 const BUBBLE_MS = 5000; // how long a chat bubble stays before fading
 const noChat = (): Record<PlayerId, ChatBubble | null> => ({ A: null, B: null });
 
-export interface Spotlight {
-  id: number;
-  card: CardInstance;
-  ownerId: PlayerId;
-  label: string;
-  ms: number;
-  /** This cast is an ultimate: its face cuts in across the screen (CutIn). */
-  cutIn?: CutInKind;
-  /** A full-screen film instead of the floating card (Iaijutsu Strike on Hana). */
-  cinematic?: 'iaijutsu';
-  /** When it went up (Date.now()), so a later effect can wait out what is left of it. Set by pushSpotlight. */
-  at: number;
-}
-
-/** A card the player can cast right now by id: from the hand, or from the graveyard (flashback). */
-function castableCard(p: GameState['players'][PlayerId], iid: string): CardInstance | undefined {
-  return p.hand.find((c) => c.iid === iid) ?? p.graveyard.find((c) => c.iid === iid);
-}
-
 // Match statistics for balancing (src/stats). Fire-and-forget: it watches the actions this store applies and, when a match
 // ends, sends one anonymous record to Supabase. It never touches the game, and a failure is invisible to the player.
 let balanceHash: string | undefined;
@@ -155,73 +114,6 @@ const stats = createStatsSession({
 const customCards = (id: string): string[] | null => (isCustomId(id) ? resolveDeck(id).cards : null);
 
 export const useGame = create<Store>((set, get) => {
-  // Should this cast telegraph (delay its resolution so BoardFx can play a lead-in)?
-  // Returns the telegraph descriptor, else null. PvP is excluded (desyncs timing).
-  type Telegraph = { casterId: PlayerId; def: string; kind: 'charge' | 'smoke' | 'heal' | 'cast'; ms: number; target?: Target };
-  function telegraphFor(g: GameState, action: Action): Telegraph | null {
-    if (action.type !== 'castSorcery' && action.type !== 'castCreature') return null;
-    // instants can be cast off-turn while blocking -> caster is whoever may act now
-    const casterId = actorOf(g);
-    const card = castableCard(g.players[casterId], action.iid);
-    if (!card) return null;
-    const blitz = blitzCue(g.players[casterId], card);
-    if (action.type === 'castCreature') {
-      // Beast Blitz: only when Kunoichi and a beast meet (she enters with a beast out, or a beast enters
-      // with her out); on her own she is a plain creature. Other skills fire the moment they are cast.
-      if (blitz) return { casterId, def: card.def, kind: 'cast', ms: CUTIN_MS };
-      if (isFlashCast(g, card) && FLASH_CUTINS[card.def]) return { casterId, def: card.def, kind: 'cast', ms: CUTIN_MS };
-      const skill = SKILL_CREATURES[card.def];
-      return skill && skill !== 'Beast Blitz' ? { casterId, def: card.def, kind: 'cast', ms: skillMs(skill) } : null;
-    }
-    if (CHARGE_SPELLS.has(card.def) && getDef(card.def).effect?.type === 'damage')
-      return { casterId, def: card.def, kind: 'charge', ms: CHARGE_MS };
-    if (SMOKE_SPELLS.has(card.def))
-      return { casterId, def: card.def, kind: 'smoke', ms: SMOKE_MS, target: action.target };
-    if (HEAL_SPELLS.has(card.def))
-      return { casterId, def: card.def, kind: 'heal', ms: HEAL_MS[card.def] ?? 2000 };
-    // Iaijutsu Strike on Hana: the blackout film plays first, then the spell resolves
-    if (isIaijutsuOnHana(g, action, card)) return { casterId, def: card.def, kind: 'cast', ms: IAIJUTSU_MS };
-    // every other sorcery/instant: a plain spotlight window, no extra effect
-    return { casterId, def: card.def, kind: 'cast', ms: blitz ? CUTIN_MS : CAST_MS };
-  }
-
-  // The card to float in the spotlight for this action, read BEFORE the action is applied
-  // (the card leaves the hand). Null for actions that have no cast moment.
-  function spotlightFor(g: GameState, action: Action, ms: number): Omit<Spotlight, 'id' | 'at'> | null {
-    if (action.type !== 'castSorcery' && action.type !== 'castCreature') return null;
-    const casterId = actorOf(g);
-    const card = castableCard(g.players[casterId], action.iid);
-    if (!card) return null;
-    const blitz = blitzCue(g.players[casterId], card);
-    if (action.type === 'castCreature') {
-      // Beast Blitz features Kunoichi (the one entering, or the one already out when a beast arrives)
-      if (blitz) return { card: blitz.show, ownerId: casterId, label: '✦ Beast Blitz', ms: Math.max(ms, CUTIN_MS), cutIn: 'blitz' };
-      if (isFlashCast(g, card) && FLASH_CUTINS[card.def])
-        return { card, ownerId: casterId, label: '✦ Flash', ms: Math.max(ms, CUTIN_MS), cutIn: FLASH_CUTINS[card.def] };
-      const skill = SKILL_CREATURES[card.def];
-      return skill && skill !== 'Beast Blitz'
-        ? { card, ownerId: casterId, label: `✦ ${skill}`, ms: Math.max(ms, skillMs(skill)), ...(CUTINS[skill] ? { cutIn: CUTINS[skill] } : {}) }
-        : null;
-    }
-    if (isIaijutsuOnHana(g, action, card)) {
-      return { card, ownerId: casterId, label: 'Iaijutsu', ms: IAIJUTSU_MS, cinematic: 'iaijutsu' };
-    }
-    return {
-      card,
-      ownerId: casterId,
-      label: getDef(card.def).type === 'instant' ? 'Instant' : 'Casting',
-      ms: blitz ? Math.max(ms, CUTIN_MS) : ms,
-      ...(blitz ? { cutIn: 'blitz' as const } : {}),
-    };
-  }
-
-  /** How long the AI waits after a phase or turn change so its banner can be read: none when no banner is shown (an empty block step). */
-  function phasePauseMs(prev: GameState, next: GameState): number {
-    if (next.phase === prev.phase && next.active === prev.active) return 0;
-    if (blockStepIsEmpty(next)) return 0;
-    return next.phase === 'end' ? END_PAUSE_MS : PHASE_PAUSE_MS;
-  }
-
   let spotSeq = 0;
   function pushSpotlight(sp: Omit<Spotlight, 'id' | 'at'>) {
     const id = ++spotSeq;

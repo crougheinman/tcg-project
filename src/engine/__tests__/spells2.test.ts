@@ -4,7 +4,7 @@ import { applyAction } from '../reducer';
 import { actorOf, legalActions, power, toughness, validateAction } from '../rules';
 import type { CardDef, CardInstance, GameState, Keyword } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard, patchCard } from '../../cards/cards';
 import { needsTarget } from '../types';
 import { pickAction } from '../../ai/ai';
 
@@ -16,12 +16,12 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function creature(p: number, t: number, extra: Partial<CardDef> = {}, kws: Keyword[] = [], cost = 1) {
   const id = `sp2_${n++}`;
-  CARDS[id] = { id, name: `C${p}/${t}`, type: 'creature', cost, power: p, toughness: t, keywords: kws, ...extra };
+  registerCard({ id, name: `C${p}/${t}`, type: 'creature', cost, power: p, toughness: t, keywords: kws, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 function spell(extra: Partial<CardDef>, type: 'sorcery' | 'instant' = 'sorcery', cost = 1) {
   const id = `sp2_${n++}`;
-  CARDS[id] = { id, name: 'Spell', type, cost, ...extra } as CardDef;
+  registerCard({ id, name: 'Spell', type, cost, ...extra } as CardDef);
   return (owner: 'A' | 'B' = 'A') => inst(id, owner);
 }
 const lands = (k: number, owner: 'A' | 'B' = 'A') => Array.from({ length: k }, () => inst('aether_well', owner));
@@ -85,7 +85,7 @@ describe('bounce', () => {
     g.players.A.battlefield = [atk];
     const sp = bounce()('B');
     sp.owner = 'B';
-    CARDS[sp.def].type = 'instant';
+    patchCard(sp.def, { type: 'instant' });
     g.players.B.battlefield = lands(2, 'B');
     g.players.B.hand = [sp];
     g.phase = 'combat_attack';

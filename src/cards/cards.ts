@@ -573,6 +573,34 @@ export function getDef(id: string): CardDef {
   return def;
 }
 
+// ---- Test registration -------------------------------------------------------------------------------------------------------
+// The shipped cards are the registry's only content at runtime: nothing in the game writes to `CARDS`. Tests (and the QA harness) that
+// need a card of their own go through these three helpers instead of writing to the object, so there is ONE place where the registry
+// changes, a test card can never take the id of a real card, and a patch to a real card is undone by the function it returns.
+// ESLint forbids writing to `CARDS` anywhere else (eslint.config.js).
+const SHIPPED_IDS: ReadonlySet<string> = new Set(Object.keys(CARDS));
+
+/** Add (or replace) a card that is not part of the game. Throws for the id of a shipped card: use `patchCard` for that. */
+export function registerCard(def: CardDef): void {
+  if (SHIPPED_IDS.has(def.id)) throw new Error(`registerCard: ${def.id} is a shipped card (use patchCard)`);
+  CARDS[def.id] = def;
+}
+
+/** Remove a card added with `registerCard`. */
+export function unregisterCard(id: string): void {
+  if (SHIPPED_IDS.has(id)) throw new Error(`unregisterCard: ${id} is a shipped card`);
+  delete CARDS[id];
+}
+
+/** Change fields of a card for a while. The patched card is a copy (the original object is never edited); the returned function puts the original back. */
+export function patchCard(id: string, patch: Partial<CardDef>): () => void {
+  const original = getDef(id);
+  CARDS[id] = { ...original, ...patch };
+  return () => {
+    CARDS[id] = original;
+  };
+}
+
 /**
  * Cards that exist only because an effect creates them (Wolf, Zombie). Derived from
  * the `token` effects themselves rather than a hand-kept list, so a new token is

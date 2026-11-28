@@ -13,7 +13,7 @@ import {
   actorOf, canAttack, hasKeyword, isCreature, legalActions, power, toughness,
 } from '../../src/engine/rules';
 import { DECK_LIST } from '../../src/cards/decks';
-import { CARDS, getDef } from '../../src/cards/cards';
+import { CARDS, getDef, registerCard } from '../../src/cards/cards';
 import type { Action, CardDef, CardInstance, Effect, GameState, PlayerId, PlayerState } from '../../src/engine/types';
 import { needsTarget, opponentOf } from '../../src/engine/types';
 import * as fs from 'node:fs';
@@ -846,7 +846,7 @@ for (const [id, cost, equip] of [
   ['eq_stress_fang', 2, { cost: 1, power: 1, toughness: 1, keywords: ['firstStrike', 'lifelink'] }],
   ['eq_stress_cloak', 1, { cost: 2, power: 0, toughness: 0, keywords: ['hexproof', 'undying'] }],
 ] as const) {
-  CARDS[id] = { id, name: id, type: 'equipment', cost, equip: { ...equip, keywords: ('keywords' in equip ? [...equip.keywords] : undefined) as never } } as CardDef;
+  registerCard({ id, name: id, type: 'equipment', cost, equip: { ...equip, keywords: ('keywords' in equip ? [...equip.keywords] : undefined) as never } } as CardDef);
   STRESS_EQUIPMENT.push(id);
 }
 const STRESS_KW = ['reach', 'vigilance', 'firstStrike', 'doubleStrike', 'trample', 'deathtouch', 'lifelink', 'flash', 'prowess', 'skulk', 'bushido', 'indestructible', 'battleCry', 'exalted', 'hexproof', 'undying'] as const;

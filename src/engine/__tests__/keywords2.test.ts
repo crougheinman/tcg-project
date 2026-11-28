@@ -4,7 +4,7 @@ import { applyAction } from '../reducer';
 import { blockError, canBlock, duel, legalActions } from '../rules';
 import type { CardInstance, GameState, Keyword } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { registerCard, unregisterCard } from '../../cards/cards';
 import { pickAction } from '../../ai/ai';
 
 // Phase 4a keywords (skulk, bushido, indestructible), tested on throwaway creatures with chosen stats.
@@ -12,7 +12,7 @@ import { pickAction } from '../../ai/ai';
 let n = 0;
 function creature(p: number, t: number, kws: Keyword[] = []) {
   const id = `kw2test_${n++}`;
-  CARDS[id] = { id, name: `T${p}/${t} ${kws.join('+') || 'vanilla'}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws };
+  registerCard({ id, name: `T${p}/${t} ${kws.join('+') || 'vanilla'}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws });
   return (over: Partial<CardInstance> = {}, owner: 'A' | 'B' = 'A'): CardInstance => ({
     iid: `q${n++}`, def: id, owner, tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false, ...over,
   });
@@ -132,12 +132,12 @@ describe('indestructible', () => {
     s.players.B.battlefield = [wall];
     s.players.A.hand = [{ iid: 'cast1', def: 'take_counter', owner: 'A', tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false }];
     // take_counter is block-only; use a temporary destroy sorcery instead
-    CARDS.kw2_destroy = { id: 'kw2_destroy', name: 'Test Destroy', type: 'sorcery', cost: 1, effect: { type: 'destroy', targets: 'creature' } };
+    registerCard({ id: 'kw2_destroy', name: 'Test Destroy', type: 'sorcery', cost: 1, effect: { type: 'destroy', targets: 'creature' } });
     s.players.A.hand = [{ ...s.players.A.hand[0], def: 'kw2_destroy' }];
     const g: GameState = applyAction(s, { type: 'castSorcery', iid: 'cast1', target: { kind: 'creature', iid: wall.iid } });
     expect(g.players.B.battlefield.some((c) => c.iid === wall.iid)).toBe(true);
     expect(g.log.some((l) => /is indestructible/.test(l))).toBe(true);
-    delete CARDS.kw2_destroy;
+    unregisterCard('kw2_destroy');
   });
   it('dies when its toughness falls to 0 (the one thing that still kills it)', () => {
     const c = creature(1, 1, ['indestructible'])({ buffT: -1 }, 'B');
@@ -155,11 +155,11 @@ describe('indestructible', () => {
     s.active = 'B';
     s.players.A.battlefield = [wall];
     s.players.B.battlefield = Array.from({ length: 4 }, (_, i) => ({ iid: `m${i}`, def: 'aether_well', owner: 'B' as const, tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false }));
-    CARDS.kw2_destroy = { id: 'kw2_destroy', name: 'Test Destroy', type: 'sorcery', cost: 1, effect: { type: 'destroy', targets: 'creature' } };
+    registerCard({ id: 'kw2_destroy', name: 'Test Destroy', type: 'sorcery', cost: 1, effect: { type: 'destroy', targets: 'creature' } });
     s.players.B.hand = [{ iid: 'cast9', def: 'kw2_destroy', owner: 'B', tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false }];
     expect(legalActions(s, 'B').some((a) => a.type === 'castSorcery')).toBe(true); // it is legal...
     const a = pickAction(s, 'B');
     expect(a.type === 'castSorcery').toBe(false); // ...but pointless, so the AI does not do it
-    delete CARDS.kw2_destroy;
+    unregisterCard('kw2_destroy');
   });
 });

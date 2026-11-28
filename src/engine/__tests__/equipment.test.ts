@@ -3,7 +3,7 @@ import { createInitialState } from '../state';
 import { applyAction } from '../reducer';
 import type { CardDef, CardInstance, GameState, Keyword } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { availableMana, hasKeyword, legalActions, power, toughness } from '../rules';
 import { pickAction } from '../../ai/ai';
 
@@ -15,12 +15,12 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function creature(p: number, t: number, extra: Partial<CardDef> = {}, kws: Keyword[] = []) {
   const id = `eqc_${n++}`;
-  CARDS[id] = { id, name: `Q${p}/${t}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws, ...extra };
+  registerCard({ id, name: `Q${p}/${t}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 function gear(cost: number, equip: NonNullable<CardDef['equip']>) {
   const id = `eqg_${n++}`;
-  CARDS[id] = { id, name: `Gear${equip.power}/${equip.toughness}`, type: 'equipment', cost, equip };
+  registerCard({ id, name: `Gear${equip.power}/${equip.toughness}`, type: 'equipment', cost, equip });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 const lands = (k: number) => Array.from({ length: k }, () => inst('aether_well'));
@@ -164,7 +164,7 @@ describe('when the creature leaves', () => {
     const g = base();
     const c = creature(2, 2)('A');
     const e = gear(1, { cost: 0, power: 1, toughness: 1, keywords: ['flying'] })('A');
-    CARDS.eq_bounce = { id: 'eq_bounce', name: 'B', type: 'sorcery', cost: 0, effect: { type: 'bounce' } };
+    registerCard({ id: 'eq_bounce', name: 'B', type: 'sorcery', cost: 0, effect: { type: 'bounce' } });
     const sp = inst('eq_bounce');
     g.players.A.battlefield = [c, e];
     g.players.A.hand = [sp];

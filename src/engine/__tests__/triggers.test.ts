@@ -5,7 +5,7 @@ import { actorOf, canBlock, legalActions, power, toughness } from '../rules';
 import type { CardDef, CardInstance, Effect, GameState, Keyword } from '../types';
 import { needsCreatureChoice } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard, patchCard } from '../../cards/cards';
 import { pickAction } from '../../ai/ai';
 
 // Phase 2: enter-the-battlefield effects, dies triggers, prowess and flash, on throwaway cards so each
@@ -16,7 +16,7 @@ type Extra = Partial<Pick<CardDef, 'onEnter' | 'onDeath' | 'skill' | 'cost'>>;
 /** Register a test-only creature and return a factory for instances of it. */
 function creature(p: number, t: number, kws: Keyword[] = [], extra: Extra = {}) {
   const id = `trigtest_${n++}`;
-  CARDS[id] = { id, name: `T${p}/${t}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws, ...extra };
+  registerCard({ id, name: `T${p}/${t}`, type: 'creature', cost: 1, power: p, toughness: t, keywords: kws, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}): CardInstance => ({
     iid: `g${n++}`, def: id, owner, tapped: false, summoningSick: false, damage: 0, buffP: 0, buffT: 0, blitz: false, ...over,
   });
@@ -125,7 +125,7 @@ describe('dies triggers (onDeath)', () => {
     expect(onField(g, tokenWithDeath)).toBeUndefined();
     expect(tokensOf(g, 'A')).toBe(1); // the trigger fired
     // a dying zombie TOKEN that itself carries a trigger still leaves nothing in the graveyard
-    CARDS.zombie_token.onDeath = dieToken;
+    const restoreZombie = patchCard('zombie_token', { onDeath: dieToken });
     try {
       const z = card('zombie_token', 'A');
       const bolt2 = card('cinderbolt', 'B');
@@ -138,7 +138,7 @@ describe('dies triggers (onDeath)', () => {
       expect(r.players.A.graveyard).toHaveLength(0);
       expect(tokensOf(r, 'A')).toBe(1); // a fresh token replaced it (and does not die again)
     } finally {
-      delete CARDS.zombie_token.onDeath;
+      restoreZombie();
     }
   });
 

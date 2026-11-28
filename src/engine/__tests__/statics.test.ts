@@ -3,7 +3,7 @@ import { createInitialState } from '../state';
 import { applyAction } from '../reducer';
 import type { CardDef, CardInstance, GameState, StaticAbility } from '../types';
 import { DECK_EMBERWOOD, DECK_SKYWARD } from '../../cards/decks';
-import { CARDS } from '../../cards/cards';
+import { CARDS, registerCard } from '../../cards/cards';
 import { power, toughness, THRESHOLD } from '../rules';
 
 // Phase 4d: static abilities as data (Beast Blitz, Lords, Threshold), on throwaway cards.
@@ -14,7 +14,7 @@ const inst = (def: string, owner: 'A' | 'B' = 'A', over: Partial<CardInstance> =
 });
 function creature(p: number, t: number, extra: Partial<CardDef> = {}) {
   const id = `stat_${n++}`;
-  CARDS[id] = { id, name: `S${p}/${t}`, type: 'creature', cost: 1, power: p, toughness: t, ...extra };
+  registerCard({ id, name: `S${p}/${t}`, type: 'creature', cost: 1, power: p, toughness: t, ...extra });
   return (owner: 'A' | 'B' = 'A', over: Partial<CardInstance> = {}) => inst(id, owner, over);
 }
 const lord = (st: StaticAbility, p = 1, t = 1) => creature(p, t, { static: st });
@@ -90,7 +90,7 @@ describe('lords (others)', () => {
     const l = lord(L)();
     const mine = creature(2, 2)();
     g.players.A.battlefield = [l, mine];
-    CARDS.stat_bounce = { id: 'stat_bounce', name: 'Bounce', type: 'sorcery', cost: 0, effect: { type: 'bounce' } };
+    registerCard({ id: 'stat_bounce', name: 'Bounce', type: 'sorcery', cost: 0, effect: { type: 'bounce' } });
     const spellCard = inst('stat_bounce');
     g.players.A.hand = [spellCard];
     const a = applyAction(g, { type: 'castSorcery', iid: spellCard.iid, target: { kind: 'creature', iid: l.iid } });

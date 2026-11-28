@@ -127,7 +127,9 @@ Key subtleties:
 
 ## 4. Subsystem tour
 
-**Engine — `src/engine`.** The pure reducer `applyAction(state, action) => newState`
+**Engine — `src/engine`.** (The `reducer.ts:NNN` line numbers in this section were written before Phase 5 split the file; the code is now in
+`reducer.ts` (the `applyAction` switch), `zones.ts`, `effects.ts` (`applyEffect`), `deaths.ts` (`checkDeaths`, statics) and `combat.ts` (`resolveCombat`, turn
+start); use the function names.) The pure reducer `applyAction(state, action) => newState`
 (`reducer.ts:21`) short-circuits on a set winner, runs `validateAction` (`rules.ts`) which throws
 before cloning, then `structuredClone`s and switches on action type. Combat resolves inside
 `declareBlockers` → `resolveCombat` (`reducer.ts:277`), which skips dead attackers with
