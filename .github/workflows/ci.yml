@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # Every commit must touch CLAUDE.md and a file under docs/ (docs/GIT_CHECKS.md). Merge commits are skipped.
+  # Every commit must add an entry to docs/CHANGELOG.md (docs/GIT_CHECKS.md). Merge commits are skipped.
   docs:
     runs-on: ubuntu-latest
     steps:
@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 20
       - run: node --test tools/
-      - name: Every commit touches CLAUDE.md and docs/
+      - name: Every commit adds a docs/CHANGELOG.md entry
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             node tools/check-docs.mjs "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"

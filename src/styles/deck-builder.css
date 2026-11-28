@@ -1,0 +1,117 @@
+/* ---- Deck Builder (same versus theme as the codex) ---- */
+.db-shelf { max-width: 1100px; margin: 0 auto; padding: 18px 16px 40px; }
+.db-note {
+  max-width: 760px; margin: 0 0 18px; padding: 10px 14px; font-size: 17px; line-height: 1.35;
+  color: rgba(242, 239, 228, 0.82); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55);
+}
+.db-note strong { color: var(--vs-yellow); font-weight: 700; }
+.db-h3 {
+  display: inline-block; margin: 26px 0 12px; padding-bottom: 6px; border-bottom: 3px solid var(--vs-yellow);
+  font: 400 20px / 1 'Anton', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--vs-paper);
+}
+.db-row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.db-new, .db-clone {
+  font: 400 18px 'Anton', sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55); border-radius: 0;
+  padding: 11px 22px; cursor: pointer; transform: skewX(-12deg); transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+.db-new { color: var(--vs-ink); background: var(--vs-yellow); border-color: var(--vs-ink); }
+.db-new:hover:not(:disabled), .db-clone:hover:not(:disabled) { background: var(--vs-paper); color: var(--vs-ink); border-color: var(--vs-ink); transform: skewX(-12deg); }
+
+.db-saved { display: flex; align-items: stretch; transform: skewX(-12deg); }
+.db-saved-open {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55);
+  border-right: none; border-radius: 0; padding: 9px 18px 9px 22px; cursor: pointer; min-width: 160px; text-align: left;
+}
+.db-saved-open:hover:not(:disabled), .db-del:hover:not(:disabled) { transform: none; }
+.db-saved-open:hover:not(:disabled) { border-color: var(--vs-yellow); }
+.db-saved-name { font: 400 18px 'Anton', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
+.db-saved-sub { color: var(--vs-mute); font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; }
+.db-del {
+  color: var(--vs-mute); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55);
+  border-radius: 0; padding: 0 16px; cursor: pointer;
+}
+.db-del:hover:not(:disabled) { color: var(--vs-ink); background: var(--vs-red); border-color: var(--vs-red); }
+
+.db-name {
+  min-width: 220px; width: auto; text-align: left; padding: 7px 12px; font: 700 20px 'Barlow Condensed', sans-serif; letter-spacing: 0.04em;
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55); border-radius: 0; outline: none;
+}
+.db-name:focus { border-color: var(--vs-yellow); }
+.db-count {
+  margin-left: auto; color: var(--vs-mute); font: 400 24px 'Anton', sans-serif; letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums; align-self: center; padding: 0 8px;
+}
+.db-count.ok { color: var(--vs-teal); }
+.db-save {
+  font: 400 18px 'Anton', sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--vs-ink); background: var(--vs-yellow); border: 2px solid var(--vs-ink); border-radius: 0;
+  padding: 6px 22px; cursor: pointer; transform: skewX(-12deg);
+}
+.db-save:hover:not(:disabled) { background: var(--vs-paper); transform: skewX(-12deg); }
+.db-save:disabled { background: rgba(10, 12, 19, 0.86); color: var(--vs-mute); border-color: rgba(139, 147, 166, 0.55); cursor: not-allowed; }
+
+.db-issues {
+  flex: none; align-self: center; width: min(1100px, calc(100% - 36px)); margin: 10px 0 0; padding: 8px 14px; list-style: none;
+  color: #ff9c8a; font-size: 16px; line-height: 1.5; background: rgba(10, 12, 19, 0.9); border: 2px solid var(--vs-red);
+}
+.db-issues li::before { content: '▼ '; color: var(--vs-red); }
+
+.db-body {
+  /* .gallery is a flex column with overflow hidden, so the body has to claim the
+     remaining height and own its own scrolling — otherwise it collapses to the
+     width of one card and clips every card face. */
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px;
+  padding: 14px 18px 40px; align-items: start;
+}
+.db-pool {
+  display: grid; gap: 20px 16px; justify-content: center;
+  grid-template-columns: repeat(auto-fill, var(--card-w));
+}
+/* Match the codex: cap rules text so every card face keeps its fixed height. */
+.db-pick .card-text { max-height: 30px; }
+/* The pool reuses the in-game .card face, so only the button chrome is new. */
+.db-pick { position: relative; cursor: pointer; text-align: left; padding: 0; }
+.db-pick:hover:not(:disabled) { transform: translateY(-4px); box-shadow: 0 0 0 3px var(--vs-yellow), 0 10px 22px rgba(0, 0, 0, 0.55); }
+.db-pick.full { opacity: 0.45; cursor: not-allowed; }
+.db-have {
+  position: absolute; right: -6px; top: -6px; z-index: 3; transform: skewX(-12deg);
+  background: var(--vs-yellow); color: var(--vs-ink); padding: 1px 9px; font: 400 15px 'Anton', sans-serif; letter-spacing: 0.04em;
+}
+
+.db-list {
+  background: rgba(10, 12, 19, 0.9); border: 2px solid rgba(139, 147, 166, 0.55); border-radius: 0;
+  padding: 8px; position: sticky; top: 12px; max-height: 76vh; overflow-y: auto; color: var(--vs-paper);
+}
+.db-empty { color: var(--vs-mute); font-size: 16px; text-align: center; padding: 18px 8px; }
+.db-line { display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: 17px; }
+/* a small slanted marker carries the card type, instead of a stripe down the row's edge */
+.db-line::before { content: ''; flex: none; width: 8px; height: 8px; background: var(--t, var(--vs-mute)); transform: skewX(-12deg); }
+.db-line:hover { background: rgba(242, 239, 228, 0.07); }
+.db-line.creature { --t: var(--vs-red); }
+.db-line.sorcery { --t: #6aa9ff; }
+.db-line.instant { --t: var(--vs-teal); }
+.db-line.land { --t: #8fd18a; }
+.db-n { color: var(--vs-yellow); font: 400 16px 'Anton', sans-serif; min-width: 20px; font-variant-numeric: tabular-nums; }
+.db-nm { flex: 1; color: var(--vs-paper); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-cost { color: var(--vs-mute); font-weight: 700; font-variant-numeric: tabular-nums; }
+.db-minus {
+  background: transparent; color: var(--vs-mute); border: 2px solid rgba(139, 147, 166, 0.55);
+  border-radius: 0; width: 24px; height: 24px; cursor: pointer; transform: skewX(-12deg);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 16px; line-height: 1; padding: 0; flex: none;
+}
+.db-minus:hover:not(:disabled) { color: var(--vs-ink); background: var(--vs-red); border-color: var(--vs-red); transform: skewX(-12deg); }
+
+@media (max-width: 860px) {
+  .db-body { grid-template-columns: 1fr; }
+  .db-list { position: static; max-height: none; }
+}
+
+
+/* Buttons are tapped constantly too; same reasoning as .card above. */
+button, [role='button'] { touch-action: manipulation; }
+

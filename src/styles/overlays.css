@@ -1,0 +1,308 @@
+/* ---- overlays ---- */
+.toast {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  background: var(--vs-red); color: var(--vs-ink); padding: 9px 22px;
+  font: 700 17px / 1.1 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
+  cursor: pointer; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.55); z-index: 100;
+  width: max-content; max-width: calc(100vw - 24px); text-align: center;
+}
+.overlay {
+  position: fixed; inset: 0; background: rgba(6, 8, 13, 0.82);
+  display: grid; place-items: center; z-index: 100;
+}
+.result {
+  padding: 32px 48px; text-align: center; color: var(--vs-paper);
+  background: var(--vs-ink); border: 3px solid var(--vs-yellow);
+  box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.55);
+  font-family: 'Barlow Condensed', system-ui, sans-serif; font-weight: 600;
+}
+.result-reason { color: var(--vs-paper); font-size: 18px; margin: 10px 0 0; }
+
+/* ---- post-game match stats ---- */
+.result-stats { padding: 26px 30px 22px; width: min(440px, 90vw); }
+/* the verdict is a slanted plate; clip-path, not a skew, because framer animates this element's transform */
+.result-title {
+  display: inline-block; margin: 0; padding: 6px 40px; font: italic 400 clamp(36px, 8vw, 54px) / 1.05 'Anton', sans-serif;
+  text-transform: uppercase; letter-spacing: 0.06em; color: var(--vs-ink); background: var(--vs-yellow);
+  clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%);
+}
+.outcome-win .result-title { background: var(--vs-yellow); }
+.outcome-lose .result-title { background: var(--vs-red); }
+.outcome-draw .result-title { background: var(--vs-mute); }
+.outcome-win.result-stats { border-color: var(--vs-yellow); }
+.outcome-lose.result-stats { border-color: var(--vs-red); }
+.outcome-draw.result-stats { border-color: var(--vs-mute); }
+.result-sub { color: var(--vs-mute); font-size: 15px; margin: 10px 0 0; letter-spacing: 0.16em; text-transform: uppercase; }
+.stats-table { display: flex; flex-direction: column; gap: 2px; margin: 16px 0 22px; }
+.result-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.result-actions button {
+  font: 400 18px 'Anton', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer;
+  padding: 8px 26px; border-radius: 0; transform: skewX(-12deg);
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55);
+}
+.result-actions button.primary { color: var(--vs-ink); background: var(--vs-yellow); border-color: var(--vs-ink); }
+.result-actions button:hover:not(:disabled) { color: var(--vs-ink); background: var(--vs-paper); border-color: var(--vs-ink); transform: skewX(-12deg); }
+.stats-head {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  font: 400 15px 'Anton', sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
+  padding-bottom: 6px; border-bottom: 3px solid var(--vs-yellow);
+}
+.stat-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 5px 0; }
+.stat-row:not(:last-child) { border-bottom: 1px solid rgba(242, 239, 228, 0.1); }
+.stat-you, .stat-opp { font: 400 24px 'Anton', sans-serif; letter-spacing: 0.04em; color: var(--vs-paper); }
+.stats-head .stat-you, .stat-row .stat-you { text-align: left; }
+.stats-head .stat-opp, .stat-row .stat-opp { text-align: right; }
+.stats-head .stat-you { font-size: 15px; color: var(--me); }
+.stats-head .stat-opp { font-size: 15px; color: var(--foe); }
+.stat-you.lead, .stat-opp.lead { color: var(--vs-yellow); }
+.stat-label { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--vs-mute); font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.stat-ico { font-size: 14px; }
+
+/* ---- in-game menu / confirm modal (burger) ---- */
+.game-menu {
+  position: relative; min-width: 280px; max-width: 92vw; padding: 26px 30px 24px;
+  display: flex; flex-direction: column; gap: 10px; align-items: stretch;
+  color: var(--vs-paper); background: var(--vs-ink); border: 3px solid var(--vs-yellow);
+  box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.55); font-family: 'Barlow Condensed', system-ui, sans-serif; font-weight: 600;
+}
+/* The menu has grown to seven rows: on a short screen (a phone held sideways) it scrolls inside the window and its rows pack tighter,
+   so every row, Sound included, can be reached. */
+.game-menu { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 560px) {
+  .game-menu { padding: 12px 20px 12px; gap: 6px; }
+  .game-menu-title { margin: 0 0 2px; padding-bottom: 4px; font-size: 22px; }
+  .game-menu-item { padding-top: 4px; padding-bottom: 4px; min-height: 40px; }
+}
+.game-menu-title {
+  margin: 0 0 6px; padding-bottom: 8px; border-bottom: 4px solid var(--vs-yellow);
+  font: italic 400 30px / 1.05 'Anton', sans-serif; text-transform: uppercase; letter-spacing: 0.04em; text-align: center;
+  color: var(--vs-paper); transform: skewX(-8deg);
+}
+.game-menu-msg { margin: 0 0 6px; text-align: center; color: rgba(242, 239, 228, 0.8); font-size: 18px; line-height: 1.3; }
+.game-menu-item {
+  font: 400 18px 'Anton', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  padding: 11px 18px; border-radius: 0; transform: skewX(-12deg);
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55);
+  transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+.game-menu-item:hover:not(:disabled) { color: var(--vs-ink); background: var(--vs-yellow); border-color: var(--vs-ink); transform: skewX(-12deg); }
+.game-menu-item.danger { color: #ff9c8a; border-color: var(--vs-red); }
+.game-menu-item.danger:hover:not(:disabled) { color: var(--vs-ink); background: var(--vs-red); border-color: var(--vs-red); }
+.game-menu-row { display: flex; gap: 10px; }
+.game-menu-row .game-menu-item { flex: 1; }
+.modal-x {
+  position: absolute; top: 8px; right: 10px; background: none; border: none; border-radius: 0;
+  color: var(--vs-mute); font: 700 26px / 1 'Barlow Condensed', system-ui, sans-serif; padding: 4px 8px;
+}
+.modal-x:hover:not(:disabled) { color: var(--vs-yellow); border-color: transparent; transform: none; }
+.game-menu-item.toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.toggle-pill {
+  font: 700 14px 'Barlow Condensed', sans-serif; letter-spacing: 0.12em; padding: 0 10px;
+  color: var(--vs-mute); border: 2px solid rgba(139, 147, 166, 0.55);
+}
+.game-menu-item.toggle.on .toggle-pill { background: var(--vs-yellow); color: var(--vs-ink); border-color: var(--vs-ink); }
+.game-menu-item.toggle:hover:not(:disabled) .toggle-pill { border-color: var(--vs-ink); color: var(--vs-ink); }
+.game-menu-item.toggle.on:hover:not(:disabled) .toggle-pill { background: var(--vs-ink); color: var(--vs-yellow); }
+
+/* ---- guided-mode coach bubble ---- */
+.coach-bubble {
+  position: fixed; z-index: 75; max-width: 260px;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 12px;
+  background: var(--vs-ink); border: 2px solid var(--vs-yellow);
+  color: var(--vs-paper); font: 600 15px / 1.25 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.02em;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.55);
+  /* horizontal centering only — vertical placement is an explicit `top` from JS, so
+     it doesn't depend on a CSS translate composing with framer's animated transform */
+  translate: -50% 0;
+}
+.coach-bubble::after {
+  content: ''; position: absolute; left: 50%; margin-left: -7px;
+  border: 7px solid transparent;
+}
+.coach-bubble.above::after { top: 100%; border-top-color: var(--vs-yellow); }
+.coach-bubble.below::after { bottom: 100%; border-bottom-color: var(--vs-yellow); }
+.coach-ico { font-size: 18px; line-height: 1; }
+.coach-text { flex: 1; }
+.coach-x {
+  flex: none; background: none; border: none; padding: 0 2px; margin: -2px -4px 0 0;
+  color: var(--vs-mute); font-size: 16px; line-height: 1; cursor: pointer;
+}
+.coach-x:hover { color: var(--vs-yellow); transform: none; }
+@media (max-width: 640px) {
+  .coach-bubble { max-width: min(78vw, 250px); font-size: 14px; }
+}
+
+@media (max-width: 640px), (orientation: landscape) and (max-height: 500px) {
+  :root { --card-w: 78px; --card-h: 140px; }
+  /* tight cards: drop rules text (full text is on hold-to-preview) and shrink labels */
+  .card-text { display: none; }
+  .card-name { font-size: 10px; line-height: 1.05; max-height: 21px; overflow: hidden; }
+  .card-type { font-size: 7px; }
+  .card-cost { width: 17px; height: 17px; font-size: 10px; }
+
+  /* Fan the hand into a single overlapping row so all 7 cards stay on-screen
+     (no horizontal scroll) and it costs only one row of height. */
+  .hand { flex-wrap: nowrap; justify-content: center; gap: 0; max-width: 100%; }
+  .player-dock .hand .card { flex: 0 0 auto; }
+  .player-dock .hand .card:not(:first-child) { margin-left: -34px; } /* ~342px for 7 cards */
+  /* Raise the card being inspected — only where hover is real. On a touch screen :hover sticks to
+     the last-tapped card, and a raised card covers the left strip of the NEXT card in the fan, so
+     the next tap lands on the wrong card (or on nothing). */
+  @media (hover: hover) { .player-dock .hand .card:hover { z-index: 10; } }
+
+  /* Reclaim vertical space so the board fits without scrolling. */
+  .center { min-height: 44px; }
+  .battlefield { min-height: 0; }
+  /* Let the two zones share the leftover height so the dock's margin-top:auto
+     anchors the hand to the bottom (opponent at top, you at the bottom). */
+  .player-zone { flex: 1 1 0; }
+
+  /* Keep the fixed overlays inside the viewport (no horizontal scroll), and move
+     the log off the bottom dock to the top-right (over the empty opponent area). */
+  .action-log { top: 52px; bottom: auto; right: 8px; max-width: calc(100vw - 32px); }
+  .chat-panel { width: min(260px, calc(100vw - 32px)); }
+
+  /* ---- compact opponent board ---- */
+  /* phases only: drop the wordy turn/active labels so Main·Combat·End centre cleanly */
+  .phasebar .turn, .phasebar .active { display: none; }
+
+  /* opponent zone shrinks to its content (one creature-card tall); player fills the rest */
+  .player-zone.opp { flex: 0 1 auto; max-height: 42%; padding: 4px 8px; gap: 2px; }
+  .player-zone.me { flex: 1 1 auto; }
+
+  /* opponent badge: life | avatar | mana on one row, card counts centred beneath */
+  .player-zone.opp .playerbar {
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    grid-template-areas: "life avatar mana" "counts counts counts";
+    align-items: center; column-gap: 8px; row-gap: 0;
+  }
+  .player-zone.opp .pstats { display: contents; }
+  .player-zone.opp .shield-avatar { grid-area: avatar; width: 28px; height: 31px; }
+  .player-zone.opp .shield-avatar .user-ico { width: 14px; height: 14px; }
+  .player-zone.opp .life { grid-area: life; justify-self: end; font-size: 13px; }
+  .player-zone.opp .mana { grid-area: mana; justify-self: start; font-size: 11px; }
+  .player-zone.opp .counts { grid-area: counts; justify-self: center; }
+
+  /* opponent creatures: smaller cards, single row ~one card tall + padding (no scroll).
+     The size is set on the ZONE, not on .card: the two min-heights below read
+     --card-h too, and with the override on .card they resolved the full-size
+     value instead — reserving 148px for 108px cards, ~40px of dead space that
+     squeezed the player's own side on every phone. */
+  .player-zone.opp { --card-w: 60px; --card-h: 108px; }
+  .player-zone.opp .battlefield { min-height: calc(var(--card-h) + 8px); }
+  .player-zone.opp .row.creatures { min-height: var(--card-h); }
+  /* Both boards: keep creatures on ONE row and let them shrink to fit rather than
+     overflow/clip — no card ever gets cut off, and no scrollbar appears. */
+  .player-zone .row.creatures { flex-wrap: nowrap; justify-content: center; }
+  .player-zone .row.creatures .stack { flex: 0 1 var(--card-w); min-width: 0; }
+  .player-zone .row.creatures .card.arena { width: 100%; }
+}
+
+/* Very narrow phones: overlap the hand more so all 7 cards stay fully on-screen. */
+@media (max-width: 360px) {
+  .player-dock .hand .card:not(:first-child) { margin-left: -42px; } /* ~294px for 7 cards */
+}
+
+/* Landscape phones: width is abundant, HEIGHT is scarce. The block above already
+   applies here (its query includes landscape+short), giving the full mobile
+   compaction. This supplement overrides only the height-critical values: shorter
+   cards, a wider fan, and trimmed vertical chrome so the board fits 100dvh without
+   clipping. Portrait/desktop untouched — gated on landscape + max-height 500px. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --card-w: 62px; --card-h: 82px; } /* far shorter than portrait's 78x140 */
+  /* viewport-fit=cover: in landscape the notch / home bar sit on the left, right and
+     bottom edges, so pad by the safe-area insets (falls back to the old 12px / 3px). */
+  .board {
+    padding: 3px max(12px, env(safe-area-inset-right)) max(3px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+    gap: 2px;
+  }
+
+  /* thin the top chrome to reclaim vertical space */
+  .topbar { gap: 6px; }
+  .menu-btn { font-size: 18px; padding: 2px 4px; }
+  .pstep { padding: 1px 6px; font-size: 9px; }
+  .center { min-height: 22px; }
+
+  .player-zone { padding: 3px 8px; gap: 1px; }
+  .player-zone.opp { max-height: 34%; }
+  .player-zone.opp { --card-w: 50px; --card-h: 68px; } /* on the zone: see the note in the block above */
+  .player-zone.opp .battlefield { min-height: calc(var(--card-h) + 6px); }
+
+  /* At ~375px tall a full creature row can't clear the bottom hand fan, so the
+     player's front row paints ABOVE the hand (z-index > the hand's 1, < the
+     platform's 3) — its P/T badge stays readable through the small overlap. */
+  .player-zone.me .row.creatures .stack { z-index: 2; }
+  /* ...but while a hand card is hovered/inspected, lift the whole hand above the
+     creature row (z 3 ties the platform, which comes later in the DOM and still wins) */
+  .player-dock .hand:has(.card:hover) { z-index: 3; }
+
+  /* hand: shorter, wider-spread cards tucked behind the platform (width is
+     abundant in landscape, so the fan can breathe while costing little height) */
+  .player-dock .hand .card { --card-w: 56px; --card-h: 64px; }
+  .player-dock .hand .card:not(:first-child) { margin-left: -18px; }
+  .player-dock .hand { margin-bottom: -30px; }
+  .player-platform { padding: 4px 0; }
+  .player-platform .playerbar { margin-top: -20px; }
+
+  /* the full hover/tap preview card is taller than a landscape phone — top-align
+     it and scale down from the top edge so it fits without clipping. Applied to
+     .pcard, which carries no framer transform, so the pop-in still plays. */
+  .preview-overlay { align-items: start; padding-top: 6px; }
+  .preview-overlay .pcard { transform: scale(0.64); transform-origin: top center; }
+}
+
+/* ---- PvP connection states ---- */
+/* Recoverable peer silence: informational, not an error, so it reads as calm
+   (panel + gold) rather than the red error toast, and sits above it. */
+.toast.net-stale {
+  background: rgba(10, 12, 19, 0.95); color: var(--vs-teal); border: 2px solid var(--vs-teal);
+  bottom: 60px; cursor: default; display: flex; align-items: center; gap: 10px;
+  font-size: 15px; letter-spacing: 0.06em; text-align: left;
+}
+.net-stale-dot {
+  width: 9px; height: 9px; transform: rotate(45deg); background: var(--vs-teal);
+  animation: net-pulse 1.1s ease-in-out infinite;
+}
+@keyframes net-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+.resume-btn { border-color: #ffd24a; color: #ffd24a; }
+
+/* ---- Keyboard access ---- */
+/* Cards are the main game interaction and are focusable buttons, so focus has to
+   be obvious. :focus-visible keeps the ring off mouse clicks. */
+.card:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+/* The board scales/rotates cards, where a plain outline can be clipped. */
+.card:focus-visible { box-shadow: 0 0 0 3px var(--frame), 0 0 0 6px var(--gold); outline: none; }
+
+/* ---- Reduced motion ---- */
+/* Honour the OS setting. Every looping glow in this file is keyed 0%,100% = dim
+   and 50% = bright, so collapsing to a single iteration lands on a frame that
+   STILL SHOWS the glow — the state a player reads off a castable instant, a
+   blitzed creature or a valid drop target survives, only the pulsing stops.
+   framer-motion is handled separately by <MotionConfig reducedMotion="user">. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .net-stale-dot { opacity: 0.85; }
+}
+
+/* Focus-restore targets: they take focus programmatically when a focused card
+   leaves the DOM, so they must not draw a ring of their own. */
+.hand:focus, .row.creatures:focus { outline: none; }
+

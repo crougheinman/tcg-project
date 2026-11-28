@@ -286,6 +286,16 @@ gitignored). Assets were the weight problem (17 MB of 4000×4000 PNGs in `public
 
 ## 5. Conventions & gotchas
 
+**Styles.** `src/styles/index.css` is only a list of `@import`s of topical files (`base`, `home`, `codex`, `deck-select`, `lobby`, `board`, `cards`,
+`panels`, `manual`, `fx`, `overlays`, `deck-builder`, `board-hud`, `cast-and-banners`, `cutins`, `cinematics`), in the order the rules were written.
+The cascade depends on that order (a later rule wins a tie), so the files are NOT independent and must not be reordered or imported per
+component: that would change which rule wins. The split was checked by building before and after: the minified CSS is byte-identical. A new
+rule goes in the file of its system; if it has to beat a rule from another file, put it in the later one.
+
+**Lazy loading.** The Field Manual's book (`RulebookBook.tsx`), the Card Codex and the Deck Builder are `React.lazy` chunks behind a `Suspense`
+(`fallback={null}`); the Rulebook button and the menu stay in the main bundle. `three` (`Vfx`) was already lazy. The online lobby is not lazy:
+the game store imports the Supabase client statically, so splitting the lobby alone would save almost nothing.
+
 - **Validate-before-clone.** New rules go in `validateAction` (throw a plain `Error`) *and* the
   reducer switch. The validator must never dereference possibly-missing state — guard with
   `findCreature(...)` null checks, don't use `!`.

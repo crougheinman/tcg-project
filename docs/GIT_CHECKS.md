@@ -2,10 +2,11 @@
 
 ## The docs gate
 
-**Every commit must touch `CLAUDE.md` and at least one file under `docs/`.** `CLAUDE.md` is the repo's working
-memory (rules, mechanics, change log) and `docs/` holds the deeper write-ups (`LORE.md`, `card-art.md`,
-`MECHANICS_PLAN.md`, ...). A change that touches neither has left something undocumented. The gate is enforced
-in three places, all running the same script, `tools/check-docs.mjs`:
+**Every commit must add an entry to `docs/CHANGELOG.md`.** The change log is the repo's record of what changed, why and what was and was
+not verified; `CLAUDE.md` (rules, commands, conventions) and the rest of `docs/` are updated when a change touches what they describe,
+but the log entry is never optional. (Until Phase 1 of `docs/REFACTOR_PLAN.md` the rule was "touch `CLAUDE.md` and a file under
+`docs/`", with the log inside `CLAUDE.md`; moving the log made that rule force pointless edits, so the gate now names the log.)
+The gate is enforced in three places, all running the same script, `tools/check-docs.mjs`:
 
 | Where | When | What it checks |
 |---|---|---|
@@ -15,12 +16,11 @@ in three places, all running the same script, `tools/check-docs.mjs`:
 
 Rules:
 
-- `CLAUDE.md` means the root file only; `docs/` means a path starting with `docs/`.
+- Only the file `docs/CHANGELOG.md` at the repo root satisfies the gate (not another doc, not `CLAUDE.md` alone).
 - **Merge commits are skipped** (they carry no change of their own).
-- A failing check names the commit and what it lacks (`CLAUDE.md`, a file under `docs/`, or both).
-- This makes "commit by concern" stricter: a pure-assets commit (card art, say) must still carry its doc line, for
-  example the change-log entry in `CLAUDE.md` plus the matching `docs/card-art.md` update. Prefer one commit per
-  concern that includes its docs over separate "art" and "docs" commits.
+- A failing check names the commit and what it lacks.
+- This makes "commit by concern" stricter: a pure-assets commit (card art, say) must still carry its changelog entry. Prefer one commit
+  per concern that includes its entry over separate "art" and "docs" commits.
 
 ## Setup
 
@@ -43,5 +43,4 @@ npm run test:tools                     # the script's own tests (node's built-in
 
 ## Why it was added
 
-`CLAUDE.md` states "update this file with every change"; this gate makes that rule mechanical instead of relying on
-memory. The commit that introduced it is the first one it would have passed.
+The owner's rule is "document every change"; this gate makes that mechanical instead of relying on memory.

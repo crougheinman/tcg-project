@@ -1,0 +1,196 @@
+/* ---- cast spotlight: the card being cast floats up and glows ----
+   Fixed, click-through, above the hover preview (60) and below the turn banner (70).
+   The card keeps its real 292px layout box in .pcard, so the wrapper is sized to the
+   SCALED footprint (--k) and the card is scaled from its corner inside it. */
+.cast-stage {
+  --k: 0.66; --cast-h: 540px; --glow: 255, 150, 60;
+  position: fixed; inset: 0; z-index: 62; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; gap: 22px;
+  padding-bottom: 3vh;
+}
+.cast-spot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cast-spot.spell { --glow: 255, 150, 60; }
+.cast-spot.instant { --glow: 70, 220, 205; }
+.cast-spot.skill { --glow: 255, 214, 74; }
+.cast-float { position: relative; animation: cast-bob 1.7s ease-in-out infinite; }
+.cast-card { position: relative; width: calc(292px * var(--k)); height: calc(var(--cast-h) * var(--k)); }
+.cast-card .pcard {
+  position: absolute; left: 0; top: 0; transform: scale(var(--k)); transform-origin: 0 0;
+  height: var(--cast-h); /* one height for every card, so the label below never collides */
+  animation: cast-glow 1.1s ease-in-out infinite;
+}
+/* soft halo behind the card, bigger than it, so the card reads as lit from within */
+.cast-card .pcard-rules { flex: 1; }
+.cast-aura {
+  position: absolute; inset: -34px; border-radius: 50%; z-index: -1;
+  background: radial-gradient(closest-side, rgba(var(--glow), 0.55), rgba(var(--glow), 0.18) 55%, transparent 75%);
+  animation: cast-aura 1.1s ease-in-out infinite;
+}
+.cast-spark {
+  position: absolute; left: calc(8% + var(--i) * 15%); bottom: 6%; width: 6px; height: 6px; border-radius: 50%;
+  background: rgb(var(--glow)); box-shadow: 0 0 8px 2px rgba(var(--glow), 0.9);
+  animation: cast-rise 1.5s ease-out infinite; animation-delay: calc(var(--i) * 0.23s); opacity: 0;
+}
+.cast-label {
+  font: italic 400 20px / 1 'Anton', sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 6px 22px 8px; color: rgb(var(--glow)); background: var(--vs-ink, #0a0c13);
+  border-bottom: 4px solid rgb(var(--glow)); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  text-shadow: 0 0 10px rgba(var(--glow), 0.7);
+}
+@keyframes cast-bob { 0%, 100% { transform: translateY(0) rotate(-0.8deg); } 50% { transform: translateY(-9px) rotate(0.8deg); } }
+@keyframes cast-glow {
+  0%, 100% { box-shadow: 0 0 0 7px var(--frame), 0 0 0 9px var(--wood), 0 0 22px 6px rgba(var(--glow), 0.55), 0 26px 60px rgba(0, 0, 0, 0.6); }
+  50% { box-shadow: 0 0 0 7px var(--frame), 0 0 0 9px var(--wood), 0 0 46px 16px rgba(var(--glow), 0.95), 0 26px 60px rgba(0, 0, 0, 0.6); }
+}
+@keyframes cast-aura { 0%, 100% { opacity: 0.65; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes cast-rise { 0% { transform: translateY(0) scale(1); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-190px) scale(0.3); opacity: 0; } }
+@media (max-width: 640px) { .cast-stage { --k: 0.5; gap: 10px; padding-bottom: 8vh; } .cast-label { font-size: 15px; padding: 5px 16px 6px; } }
+@media (orientation: landscape) and (max-height: 500px) { .cast-stage { --k: 0.34; padding-bottom: 2vh; } .cast-label { font-size: 13px; } }
+
+/* ===== Phase banner, turn glow, damage readout ===== */
+
+/* The whole screen's edge glows in the colour of whoever's turn it is: cyan = yours, red = the enemy's. */
+.turn-glow {
+  --c: var(--me-rgb);
+  position: fixed; inset: 0; z-index: 40; pointer-events: none;
+  box-shadow: inset 0 0 56px 4px rgba(var(--c), 0.5), inset 0 0 150px 14px rgba(var(--c), 0.2);
+  transition: box-shadow 0.6s ease;
+  animation: turn-breathe 3.4s ease-in-out infinite;
+}
+.turn-glow.foe { --c: var(--foe-rgb); }
+@keyframes turn-breathe { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+/* ...and so does the zone of the player whose turn it is */
+.player-zone { transition: box-shadow 0.5s, border-color 0.5s; }
+.player-zone.opp.turn { border-color: rgba(var(--foe-rgb), 0.6); box-shadow: 0 0 26px rgba(var(--foe-rgb), 0.3), inset 0 0 34px rgba(var(--foe-rgb), 0.1); }
+.player-zone.me.turn { border-color: rgba(var(--me-rgb), 0.6); box-shadow: 0 0 26px rgba(var(--me-rgb), 0.3), inset 0 0 34px rgba(var(--me-rgb), 0.1); }
+
+/* Phase banner: dead centre of the screen on every viewport, click-through, above the cast spotlight (62)
+   and below the transient hint banner (70). Turn owner in small letters on top, phase in big letters. */
+.phase-banner-wrap { position: fixed; inset: 0; z-index: 68; pointer-events: none; display: grid; place-items: center; }
+.phase-banner {
+  --c: var(--me); --crgb: var(--me-rgb);
+  width: min(94vw, 760px);
+  filter: drop-shadow(0 0 22px rgba(var(--crgb), 0.55)) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6));
+}
+.phase-banner.foe { --c: var(--foe); --crgb: var(--foe-rgb); }
+.pb-slab {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 14px 24px 16px; text-align: center;
+  background: linear-gradient(180deg, rgba(10, 12, 19, 0.95), rgba(10, 12, 19, 0.88));
+  border-top: 4px solid var(--c); border-bottom: 4px solid var(--c);
+  clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+}
+.pb-turn { font: 700 clamp(12px, 3.2vw, 17px) / 1 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.34em; text-transform: uppercase; color: var(--c); }
+.pb-phase {
+  font: italic 400 clamp(32px, 9.5vw, 68px) / 1 'Anton', sans-serif; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--vs-paper); text-shadow: 0 0 18px rgba(var(--crgb), 0.7), 3px 3px 0 rgba(var(--crgb), 0.55);
+}
+.pb-hint { font: 600 clamp(11px, 2.8vw, 15px) / 1 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: var(--vs-mute); }
+.pb-sweep {
+  position: absolute; top: 0; bottom: 0; left: -35%; width: 28%; transform: skewX(-18deg);
+  background: linear-gradient(100deg, transparent, rgba(var(--crgb), 0.38), transparent);
+  animation: pb-sweep 0.9s 0.15s ease-out forwards;
+}
+@keyframes pb-sweep { to { left: 120%; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pb-slab { padding: 8px 20px 10px; gap: 2px; }
+  .pb-phase { font-size: clamp(24px, 6vw, 40px); }
+  .pb-hint { display: none; }
+}
+
+/* Combined damage readout in the attack and block steps. */
+.tally {
+  --tc: var(--me-rgb);
+  flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px;
+  padding: 5px 14px; background: rgba(10, 12, 19, 0.9); border: 2px solid rgba(var(--tc), 0.85);
+  box-shadow: 0 0 14px rgba(var(--tc), 0.35);
+  font-family: 'Barlow Condensed', system-ui, sans-serif; text-transform: uppercase;
+}
+.tally.attack.lethal { --tc: 255, 210, 74; }
+.tally.defend.hurt { --tc: 255, 176, 64; }
+.tally.defend.lethal { --tc: var(--foe-rgb); animation: tally-alarm 0.9s ease-in-out infinite; }
+@keyframes tally-alarm { 0%, 100% { box-shadow: 0 0 10px rgba(var(--tc), 0.35); } 50% { box-shadow: 0 0 26px rgba(var(--tc), 0.95); } }
+.tally-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1; }
+.tally-cell small { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: var(--vs-mute); }
+.tally-cell b { font: 400 22px / 1 'Anton', sans-serif; letter-spacing: 0.04em; color: var(--vs-paper); }
+.tally-cell.take b { color: rgb(var(--tc)); }
+.tally-sub { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; color: rgb(var(--tc)); }
+.tally-flag { font-size: 14px; font-weight: 700; letter-spacing: 0.14em; color: rgb(var(--tc)); }
+@media (max-width: 640px), (orientation: landscape) and (max-height: 500px) {
+  .tally { gap: 2px 10px; padding: 3px 8px; }
+  .tally-cell small { font-size: 9px; }
+  .tally-cell b { font-size: 17px; }
+  .tally-sub, .tally-flag { font-size: 12px; }
+}
+
+/* Flashback button under a graveyard card in the zone viewer */
+.zone-flash {
+  margin-top: 6px; padding: 5px 12px; border-radius: 0; transform: skewX(-12deg);
+  font: 700 14px / 1 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--vs-ink, #0a0c13); background: var(--me); border: 2px solid var(--vs-ink, #0a0c13); cursor: pointer;
+  box-shadow: 0 0 14px rgba(var(--me-rgb), 0.5);
+}
+.zone-flash:hover { background: #8cf1ff; }
+
+/* Scry prompt: one card and the two places it can go */
+.scry-modal { width: min(420px, 94vw); }
+.scry-body { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 18px 22px; }
+.scry-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.scry-actions .zone-flash { margin-top: 0; padding: 9px 16px; font-size: 16px; min-height: 44px; }
+.scry-bottom { background: var(--vs-yellow, #ffd24a); box-shadow: 0 0 14px rgba(255, 210, 74, 0.45); }
+.scry-bottom:hover { background: #ffe58a; }
+
+/* Equipment: small cards at the end of the creature row, and a tag on the creature that wears it */
+.row.creatures .equip-item { align-self: flex-end; margin: 0 6px 12px; }
+.row.creatures .equip-item .card { --card-w: 68px; --card-h: 94px; }
+.equip-item { position: relative; flex: 0 0 auto; }
+.equip-tag {
+  position: absolute; left: 50%; bottom: -12px; z-index: 6; pointer-events: none; white-space: nowrap; max-width: 150%; overflow: hidden; text-overflow: ellipsis;
+  transform: translateX(-50%) skewX(-12deg); padding: 2px 9px;
+  font: 700 12px / 1.1 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
+  color: #0a0c13; background: var(--me, #22d3ee); border: 2px solid #0a0c13; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.55);
+}
+.equip-tag.on { background: #9fb4c8; }
+.stack .equip-tag { bottom: auto; top: auto; bottom: 22px; }
+
+/* Cast options (modal / kicker / X) */
+.cast-opts { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 20px; }
+.cast-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cast-group legend { color: var(--vs-mute); font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; padding: 0 0 6px; }
+.cast-choice { display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-height: 44px; border: 2px solid rgba(139, 147, 166, 0.5); cursor: pointer; font-size: 17px; }
+.cast-choice.on { border-color: var(--vs-yellow, #ffd24a); background: rgba(255, 210, 74, 0.08); }
+.cast-choice input { accent-color: var(--vs-yellow, #ffd24a); width: 18px; height: 18px; }
+.cast-x { flex-direction: row; align-items: center; gap: 14px; font-size: 20px; }
+.cast-x button { width: 44px; height: 44px; font: 700 22px / 1 'Barlow Condensed', sans-serif; color: var(--vs-ink, #0a0c13); background: var(--me); border: 2px solid var(--vs-ink, #0a0c13); cursor: pointer; }
+.cast-x button:disabled { opacity: 0.35; cursor: default; }
+.cast-x b { min-width: 2ch; text-align: center; font-size: 26px; }
+.cast-preview { margin: 0; color: var(--vs-paper); font-size: 16px; opacity: 0.85; }
+.scry-actions .zone-flash:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+
+/* ---- Combat death: crack (0.3s) -> pulverize (0.2s). See ShatterFx.tsx ---- */
+.crackfx { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.dustfx { position: fixed; z-index: 71; pointer-events: none; }
+.sh-crack { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; animation: shhide 0s var(--crack) forwards; }
+.sh-crack path { fill: none; stroke-linecap: square; stroke-linejoin: miter; stroke-dasharray: 1; stroke-dashoffset: 1; animation: shdraw 165ms cubic-bezier(.2, .8, .3, 1) forwards; }
+.sh-line-dark { stroke: #120a05; stroke-width: 2.6; }
+.sh-line-dark.thin { stroke-width: 1.6; animation-delay: 0.08s; }
+.sh-line-lite { stroke: #fff6dc; stroke-width: 0.9; }
+@keyframes shdraw { to { stroke-dashoffset: 0; } }
+@keyframes shhide { to { opacity: 0; visibility: hidden; } }
+.sh-flash { position: absolute; inset: 0; border-radius: 8px; background: #fff; opacity: 0; mix-blend-mode: screen; animation: shflash 0.12s ease-out; }
+@keyframes shflash { 0% { opacity: 0.75; } 100% { opacity: 0; } }
+.sh-tile {
+  position: absolute; display: block; background-color: #2a1d12; will-change: transform, opacity;
+  animation: shdust var(--dust) cubic-bezier(.15, .7, .3, 1) forwards;
+}
+@keyframes shdust {
+  0%   { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  60%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(0.3); }
+}
+
+/* Attack phase banner still playing: cards ignore clicks (Board.tsx guards the handlers too, for the
+   keyboard), and the pointer says so. Hover previews keep working. */
+.board.cards-locked .card, .board.cards-locked .stack { cursor: default; }
+.board.cards-locked .stack.can-attack .card, .board.cards-locked .stack.can-attack { animation: none; translate: none; }
+

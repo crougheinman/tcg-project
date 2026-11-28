@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Docs gate: every commit must touch CLAUDE.md AND something under docs/.
+// Docs gate: every commit must add to docs/CHANGELOG.md (a file under docs/).
 // Modes:
 //   node tools/check-docs.mjs --staged            what is about to be committed (pre-commit hook)
 //   node tools/check-docs.mjs --push              commits being pushed, refs read from stdin (pre-push hook)
@@ -9,12 +9,11 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 
+export const REQUIRED = 'docs/CHANGELOG.md';
+
 /** What a set of changed paths is missing: [] when it satisfies the gate. */
 export function missingDocs(files) {
-  const missing = [];
-  if (!files.includes('CLAUDE.md')) missing.push('CLAUDE.md');
-  if (!files.some((f) => f.startsWith('docs/'))) missing.push('a file under docs/');
-  return missing;
+  return files.includes(REQUIRED) ? [] : [REQUIRED];
 }
 
 /** commits: [{ sha, subject, files, merge }] -> the ones that break the gate, with what each lacks. */
@@ -40,7 +39,7 @@ function commitInfo(sha) {
 
 function report(bad, what) {
   if (bad.length === 0) return 0;
-  console.error(`\ndocs check failed: ${what} must touch CLAUDE.md and a file under docs/ (see docs/GIT_CHECKS.md)\n`);
+  console.error(`\ndocs check failed: ${what} must add an entry to docs/CHANGELOG.md (see docs/GIT_CHECKS.md)\n`);
   for (const c of bad) console.error(`  ${c.sha ? c.sha.slice(0, 8) : '(staged)'} ${c.subject ?? ''}\n    missing: ${c.missing.join(' and ')}`);
   console.error('\nUpdate CLAUDE.md (change log / the section you touched) and the matching doc in docs/, then retry.');
   console.error('Emergency bypass for a local commit or push: add --no-verify (CI will still check it).\n');

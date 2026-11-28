@@ -1,0 +1,128 @@
+/* ===== Card Codex (gallery) — versus theme ===== */
+.gallery { position: relative; isolation: isolate; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.gallery::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(115deg, rgba(224, 87, 62, 0.2) 0 38%, transparent 38% 62%, rgba(31, 181, 171, 0.18) 62% 100%), var(--vs-ink);
+}
+/* text chrome only — the card faces keep their own in-game type */
+.gallery-bar, .gallery-count, .gallery-empty, .gallery-detail, .db-shelf, .db-list, .db-issues {
+  font-family: 'Barlow Condensed', system-ui, sans-serif; font-weight: 600;
+}
+.gallery-bar {
+  position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 18px 12px; background: rgba(10, 12, 19, 0.94); border-bottom: 3px solid var(--vs-yellow);
+}
+.gallery-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.gallery-back { flex: none; }
+.gallery-title {
+  margin: 0; font: italic 400 clamp(22px, 3.2vw, 32px) / 1 'Anton', sans-serif; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--vs-paper); transform: skewX(-8deg); text-shadow: 0.06em 0.07em 0 var(--vs-ink);
+}
+.gallery-search-wrap {
+  margin-left: auto; position: relative; display: flex; align-items: center;
+  flex: 1 1 220px; max-width: 340px; min-width: 150px;
+}
+.gallery-search-ico { position: absolute; left: 10px; color: var(--vs-mute); font-size: 15px; pointer-events: none; }
+.gallery-search {
+  width: 100%; padding: 8px 12px 8px 30px; font: 600 16px 'Barlow Condensed', sans-serif; letter-spacing: 0.04em; text-align: left;
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86);
+  border: 2px solid rgba(139, 147, 166, 0.55); border-radius: 0; outline: none;
+}
+.gallery-search:focus { border-color: var(--vs-yellow); }
+.gallery-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.gchip {
+  font: 700 15px 'Barlow Condensed', sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55); border-radius: 0;
+  padding: 3px 14px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transform: skewX(-12deg);
+  transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+.gchip:hover:not(:disabled) { border-color: var(--vs-yellow); transform: skewX(-12deg); }
+.gchip-count { font-size: 12px; opacity: 0.7; }
+.gchip.on { color: var(--vs-ink); background: var(--vs-yellow); border-color: var(--vs-ink); }
+.gchip.on:hover:not(:disabled) { border-color: var(--vs-ink); }
+.gchip.on .gchip-count { opacity: 0.8; }
+.gchip.on.creature { background: var(--vs-red); }
+.gchip.on.sorcery { background: #6aa9ff; }
+.gchip.on.instant { background: var(--vs-teal); }
+.gchip.on.land { background: #8fd18a; }
+
+.gallery-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px; position: relative; z-index: 1; }
+.gallery-grid {
+  display: grid; gap: 20px 16px; justify-content: center;
+  grid-template-columns: repeat(auto-fill, var(--card-w));
+}
+.gcard { cursor: pointer; transition: transform 0.12s var(--vs-ease), box-shadow 0.12s; }
+.gcard:hover, .gcard:focus-visible {
+  transform: translateY(-6px); outline: none;
+  box-shadow: 0 0 0 3px var(--vs-yellow), 0 10px 22px rgba(0, 0, 0, 0.55);
+}
+.gcard .card-text { max-height: 30px; } /* let the binder show a touch more rules text */
+
+.gallery-empty {
+  text-align: center; color: var(--vs-paper); padding: 60px 20px; font-size: 20px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.gallery-empty-ico { font-size: 30px; color: var(--vs-yellow); }
+.gallery-count { text-align: center; color: var(--vs-mute); font-size: 14px; margin: 18px 0 4px; letter-spacing: 0.16em; text-transform: uppercase; }
+
+/* card detail modal */
+.gallery-modal {
+  position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 20px;
+  background: rgba(6, 8, 13, 0.82);
+}
+.gallery-stage { width: 100%; max-width: 520px; perspective: 1000px; }
+.gallery-detail {
+  position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end;
+  width: 100%; min-height: min(520px, 72vh); overflow: hidden; color: var(--vs-paper);
+  background: var(--vs-ink); border: 3px solid var(--vs-yellow); border-radius: 0;
+  /* --rx/--ry/--px/--py/--gx/--gy are written by useTilt (pointer on desktop, gyroscope on phones). */
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); will-change: transform;
+  box-shadow: calc(10px - var(--px, 0) * 16px) calc(10px - var(--py, 0) * 16px) 0 rgba(0, 0, 0, 0.55);
+}
+/* The picture is the whole card; the details ride on a frosted panel over it. Art slides against the tilt,
+   the panel slides with it, and a sheen follows the light, so the layers read as depth. */
+.gallery-detail-art {
+  position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
+  object-fit: cover; object-position: 66% 40%; pointer-events: none; user-select: none; -webkit-user-drag: none;
+  scale: 1.12; translate: calc(var(--px, 0) * -16px) calc(var(--py, 0) * -16px);
+}
+.gallery-detail::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: soft-light;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.55), transparent 55%);
+}
+.gallery-detail-close {
+  position: absolute; top: 8px; right: 12px; z-index: 2; padding: 0;
+  width: 32px; height: 32px; border-radius: 0; font: 700 24px / 1 'Barlow Condensed', system-ui, sans-serif;
+  color: var(--vs-paper); background: rgba(10, 12, 19, 0.86); border: 2px solid rgba(139, 147, 166, 0.55); transform: skewX(-12deg);
+}
+.gallery-detail-close:hover:not(:disabled) { background: var(--vs-yellow); color: var(--vs-ink); border-color: var(--vs-ink); transform: skewX(-12deg); }
+.gallery-detail-info {
+  min-width: 0; margin: 14px; padding: 14px 16px 16px;
+  background: rgba(8, 10, 16, 0.6); border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  translate: calc(var(--px, 0) * 7px) calc(var(--py, 0) * 7px);
+}
+.gallery-detail-info h3 { font: 400 30px / 1.05 'Anton', sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: var(--vs-paper); margin: 0 0 10px; }
+.gallery-detail-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.meta-pill {
+  font: 700 14px 'Barlow Condensed', sans-serif; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--vs-ink); background: var(--vs-mute); padding: 1px 10px; transform: skewX(-12deg);
+}
+.meta-pill.key { background: var(--vs-yellow); }
+.gallery-detail-rules { color: var(--vs-paper); font-size: 18px; line-height: 1.35; margin: 0 0 10px; }
+.gallery-detail-flavor { color: rgba(242, 239, 228, 0.6); font-style: italic; font-size: 16px; line-height: 1.35; margin: 0; }
+
+@media (max-width: 560px) {
+  .gallery-detail { text-align: center; min-height: 430px; }
+  .gallery-detail-info { margin: 10px; padding: 10px 12px 12px; }
+  .gallery-detail-info h3 { font-size: 24px; margin-bottom: 8px; }
+  .gallery-detail-meta { margin-bottom: 8px; }
+  .gallery-detail-rules { font-size: 15px; margin-bottom: 6px; }
+  .gallery-detail-flavor { font-size: 13px; }
+  .gallery-detail-meta { justify-content: center; }
+}
+@media (max-width: 640px) {
+  .gallery-search-wrap { margin-left: 0; flex-basis: 100%; max-width: none; }
+  .gallery-grid { gap: 16px 12px; }
+}
+

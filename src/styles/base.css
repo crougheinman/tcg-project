@@ -1,0 +1,85 @@
+:root {
+  --bg: #0e1116;
+  --bg2: #161b24;
+  --panel: #1d2531;
+  --ink: #e8e6df;
+  --muted: #8a93a3;
+  --gold: #d9b65a;
+  --accent: #6aa9ff;
+  --danger: #e0573e;
+  --good: #54c98a;
+  --land: #6b7a4a;
+  --creature: #7a4a4a;
+  --sorcery: #4a5a7a;
+  --instant: #1f8f88;
+  --radius: 10px;
+  --card-w: 110px;
+  --card-h: 154px;
+  /* parchment card theme (from the reference design) */
+  --parch: #f5ead0;
+  --parch-lo: #ecdcb6;
+  --frame: #b9904e;
+  --frame-dk: #5e3f1f;
+  --wood: #2e2113;
+  --inkbrown: #43301b;
+  --title: #e8742a;
+  --orb1: #ffb061;
+  --orb2: #c5331a;
+  --shield: #2c3440;
+}
+
+/* Seat colours: cyan is YOU, red is the ENEMY — on the board, the HUD, the phase banner and the result stats. */
+:root { --me: #22d3ee; --me-rgb: 34, 211, 238; --foe: #ff4d3f; --foe-rgb: 255, 77, 63; }
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The board screen owns the viewport and never scrolls the page; menus,
+   deck-select and the rulebook keep their normal scrolling (class set by Board). */
+/* #root clips too: a screen-shake translates .board by up to 10px, and on its own that widened the
+   page's scrollable area (a phone's layout viewport then jittered wider than the screen). */
+body.in-game #root { overflow: hidden; }
+body.in-game {
+  overflow: hidden; overscroll-behavior: none;
+  background: linear-gradient(115deg, rgba(var(--me-rgb), 0.09) 0 38%, transparent 38% 62%, rgba(var(--foe-rgb), 0.1) 62% 100%), #0a0c13;
+}
+
+body {
+  background: radial-gradient(1200px 600px at 50% -10%, #1b2330, var(--bg));
+  color: var(--ink);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid #2c3645;
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  font-size: 15px;
+  cursor: pointer;
+  transition: transform 0.08s, border-color 0.15s, background 0.15s;
+}
+button:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-1px); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: linear-gradient(180deg, #b8923f, #8c6e2b); border-color: var(--gold); color: #1a140a; font-weight: 700; }
+button.link { background: none; border: none; color: var(--muted); padding: 6px; }
+button.link:hover { color: var(--gold); }
+
+input {
+  background: var(--bg2);
+  border: 1px solid #2c3645;
+  border-radius: var(--radius);
+  color: var(--ink);
+  padding: 10px 14px;
+  font-size: 16px;
+  letter-spacing: 3px;
+  text-align: center;
+  width: 160px;
+}
+

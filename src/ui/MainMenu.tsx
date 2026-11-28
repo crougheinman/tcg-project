@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useGame } from '../store/gameStore';
 import { onlineAvailable } from '../net/transport';
@@ -9,9 +9,11 @@ import type { CardDef } from '../engine/types';
 import { artFallback } from './artFallback';
 import { Rulebook } from './Rulebook';
 import { DeckSelect } from './DeckSelect';
-import { CardGallery } from './CardGallery';
-import { DeckBuilder } from './DeckBuilder';
 import { APP_VERSION } from '../version';
+
+// The Codex and the Deck Builder are only opened now and then: fetched on first use, so they stay out of the first download.
+const CardGallery = lazy(() => import('./CardGallery').then((m) => ({ default: m.CardGallery })));
+const DeckBuilder = lazy(() => import('./DeckBuilder').then((m) => ({ default: m.DeckBuilder })));
 
 // Home-page patch notes. Balance pass tuned across ~5,000 simulated AI-vs-AI duels
 // so every deck lands in a ~44–56% win band with real strengths and weaknesses.
@@ -132,10 +134,18 @@ export function MainMenu({ onOnline }: { onOnline: () => void }) {
   let content: ReactNode;
   if (showBuilder) {
     screen = 'builder';
-    content = <DeckBuilder onBack={() => setShowBuilder(false)} />;
+    content = (
+      <Suspense fallback={null}>
+        <DeckBuilder onBack={() => setShowBuilder(false)} />
+      </Suspense>
+    );
   } else if (showGallery) {
     screen = 'gallery';
-    content = <CardGallery onBack={() => setShowGallery(false)} />;
+    content = (
+      <Suspense fallback={null}>
+        <CardGallery onBack={() => setShowGallery(false)} />
+      </Suspense>
+    );
   } else if (picking === 'ai') {
     screen = 'ai';
     content = (

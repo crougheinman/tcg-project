@@ -7,10 +7,11 @@ import { PAGES } from '../../rulebook/content';
 
 afterEach(cleanup);
 
-const open = () => {
+// The book is loaded on demand (React.lazy), so the dialog turns up a moment after the click.
+const open = async () => {
   render(<Rulebook />);
   fireEvent.click(screen.getByRole('button', { name: /open field manual/i }));
-  return screen.getByRole('dialog', { name: /field manual/i });
+  return screen.findByRole('dialog', { name: /field manual/i });
 };
 const heading = () => document.querySelector('.fm-h')?.textContent;
 const counter = () => document.querySelector('.fm-count-pill')?.textContent;
@@ -19,7 +20,7 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 400)));
 
 describe('the Field Manual', () => {
   it('opens on the first page, in a portal on <body>, and closes with Esc', async () => {
-    const dialog = open();
+    const dialog = await open();
     expect(heading()).toBe(PAGES[0].title);
     expect(counter()).toBe(`1 / ${PAGES.length}`);
     // a portal: not inside the element React rendered into, so a game board's stacking context cannot cover it
@@ -31,7 +32,7 @@ describe('the Field Manual', () => {
   });
 
   it('turns pages with the buttons and the arrow keys, and stops at the first page', async () => {
-    const dialog = open();
+    const dialog = await open();
     expect((screen.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await settle();
@@ -45,7 +46,7 @@ describe('the Field Manual', () => {
   });
 
   it('jumps to a chapter from its tab and marks that tab selected', async () => {
-    open();
+    await open();
     fireEvent.click(screen.getByRole('tab', { name: /keywords/i }));
     await settle();
     const first = PAGES.find((p) => p.chapter === 'keywords')!;
@@ -55,7 +56,7 @@ describe('the Field Manual', () => {
   });
 
   it('searches, lists results, opens one with its words lit, and keeps the keys working afterwards', async () => {
-    const dialog = open();
+    const dialog = await open();
     fireEvent.change(screen.getByRole('searchbox', { name: /search the manual/i }), { target: { value: 'mulligan' } });
     const results = screen.getByRole('region', { name: /search results/i });
     const buttons = results.querySelectorAll('li button');
@@ -71,7 +72,7 @@ describe('the Field Manual', () => {
   });
 
   it('says so when nothing matches, and Esc backs out of a search before it closes the book', async () => {
-    const dialog = open();
+    const dialog = await open();
     const box = screen.getByRole('searchbox', { name: /search the manual/i });
     box.focus();
     fireEvent.change(box, { target: { value: 'zzzzqq' } });
@@ -83,8 +84,9 @@ describe('the Field Manual', () => {
     expect(screen.getByRole('dialog')).toBe(dialog); // still open
   });
 
-  it('can open at a given page', () => {
+  it('can open at a given page', async () => {
     render(<Rulebook trigger={false} open onOpenChange={() => {}} page="ninjutsu" />);
+    await screen.findByRole('dialog');
     expect(heading()).toBe('Ninjutsu');
   });
 });
@@ -112,14 +114,16 @@ describe('the Field Manual: figures and help links', () => {
     expect(container.textContent).toContain('Equip {2}');
   });
 
-  it('puts a page’s figure on the right-hand page on a wide window, and in the text after the first paragraph on a narrow one', () => {
+  it('puts a page’s figure on the right-hand page on a wide window, and in the text after the first paragraph on a narrow one', async () => {
     stubWide(true);
     const wide = render(<Rulebook trigger={false} open onOpenChange={() => {}} page="blocking" />);
+    await screen.findByRole('dialog');
     expect(document.querySelector('.fm-aside .fg-block')).toBeTruthy();
     expect(document.querySelector('.fm-article .fg-block')).toBeNull();
     wide.unmount();
     stubWide(false);
     render(<Rulebook trigger={false} open onOpenChange={() => {}} page="blocking" />);
+    await screen.findByRole('dialog');
     expect(document.querySelector('.fm-aside .fg-block')).toBeNull();
     const kids = [...(document.querySelector('.fm-article')?.children ?? [])];
     const at = kids.findIndex((e) => e.classList.contains('fg'));
