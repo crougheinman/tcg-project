@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DECK_SIZE, MAX_COPIES, TOKEN_IDS, deckableCards, emblemFor, isCustomId, newCustomId, validateDeck } from '../customDecks';
 import { DECK_LIST } from '../decks';
 import { CARDS } from '../cards';
@@ -75,6 +75,19 @@ describe('custom ids', () => {
   it('do not collide', () => {
     const ids = new Set(Array.from({ length: 200 }, () => newCustomId()));
     expect(ids.size).toBe(200);
+  });
+
+  it('do not collide even with the same millisecond and the same random draw', () => {
+    // the old id (time + 4 random characters) collided at random; pin both inputs so a collision is certain without the counter
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.123456);
+    try {
+      const ids = new Set(Array.from({ length: 200 }, () => newCustomId()));
+      expect(ids.size).toBe(200);
+    } finally {
+      now.mockRestore();
+      rnd.mockRestore();
+    }
   });
 });
 

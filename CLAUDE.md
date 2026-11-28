@@ -141,7 +141,7 @@ the change (below). Playwright is not a project dependency; it must exist where 
 ## Rules that must not be broken
 
 1. **Determinism.** All rules live in `applyAction`. No `Math.random` or clocks in the engine (use the game's
-   own rng, `s.rngState`). Online play replays the action log on both clients; any non-determinism desyncs.
+   own rng, `s.rngState`); ESLint enforces it in `src/engine` and `src/ai` (`Math.random`, `Date`, `performance`, `crypto` randomness are errors there). Online play replays the action log on both clients; any non-determinism desyncs.
 2. **One actor at a time.** `actorOf(state)` is the single source of "who acts". Never re-inline it. The
    mulligan phase, pending triggers and the block step (defender acts) all go through it.
 3. **A choice needs a `pending` state** (see `resolveTrigger`); no engine rule waits on the UI.
@@ -159,6 +159,7 @@ the change (below). Playwright is not a project dependency; it must exist where 
 - **Every change:** lint, tsc, `npm test`. New behaviour gets a test that you have seen fail without the
   change (mutation-style: break the code, watch the test fail, restore). Rule changes also get a check in the
   independent fuzz oracle (`tools/qa/engine-fuzz.ts`, written from the rules text, not the engine's helpers).
+- **Golden trace** (`src/engine/__tests__/golden.test.ts`, data in `golden/trace.json`): 224 seeded AI-vs-AI games (every ordered deck pairing x 4 seeds) reduced to a fingerprint each (every action plus the full state every 8 steps and at the end). A pure refactor of the engine, AI, cards or decks must leave it green. A change that is meant to alter play (a rule, a card stat, a deck list, an AI tweak) fails it by design: regenerate with `UPDATE_GOLDEN=1 npx vitest run --project engine src/engine/__tests__/golden.test.ts` and say why in the commit. It runs in about 5 s.
 - **Small changes** (a card, text, one UI piece): add `npm run qa:smoke` (8 matches, ~4-5 min). The owner asked
   for this. **Do not run the full 56-match browser pass unless asked** (it takes 15+ minutes).
 - **Rules / combat / store / whole-layout changes:** also `SEEDS=100 npm run qa:fuzz` and `npm run qa:scenarios`.
@@ -246,6 +247,7 @@ Effect art (cut-in faces) lives in `public/ui/` (`blitz-face.webp`, `grave-grin.
 
 ## Change log (newest first; add a line per change)
 
+- Refactor plan Phase 0 (`docs/REFACTOR_PLAN.md`): ESLint now bans `Math.random`, `Date`, `performance` and `crypto` randomness in `src/engine` and `src/ai` (proved by a throwaway violation); a golden-trace test (224 seeded AI-vs-AI games, per-game fingerprints in `golden/trace.json`, ~5 s; changing Cinderbolt's damage made 62 of them fail); the flaky `customDecks` "do not collide" test is fixed at the source (`newCustomId` gained a per-session counter; a new test pins time and random so a collision was certain before) ; CI was already green again after the lint fix; `npm install` brought the missing dev tools. Lint, tsc and all tests pass locally (with `.env.local` moved aside).
 - Docs gate: a git check that every commit touches `CLAUDE.md` and a file under `docs/` (`tools/check-docs.mjs`, tracked hooks in `.githooks/` installed by `prepare`, a `docs` job in CI, 4 node tests, documented in `docs/GIT_CHECKS.md`). Merge commits are skipped; CI has no bypass. Checked against real history (the lint-fix commit, which touched no doc, is correctly flagged).
 - Fixed the failing CI lint step (two `react-hooks/exhaustive-deps` warnings, zero allowed): `BoardFx` `showCue` / `flushCues` are now `useCallback`s (they read only the store and a ref, so they are stable) and are listed in the effects' deps; `Board`'s selection-reset effect stays keyed on phase / turn / active on purpose (listing `game.players` would wipe the selection after every action), with an explanatory `eslint-disable-next-line`. Lint, tsc and all 643 tests pass locally.
 - Moved `LORE.md` and `card-art.md` into `docs/`; references in this file updated (the docs themselves reference each other by bare name, which still resolves inside `docs/`). Docs only; no code changed.

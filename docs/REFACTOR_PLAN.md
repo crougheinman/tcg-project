@@ -1,6 +1,6 @@
 # Refactoring plan
 
-Status: proposed, nothing started. Written after a read-only survey (file sizes, hook counts, layering, bundle
+Status: Phase 0 done (see its row below); Phases 1-5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
 output, and `Board.tsx` read section by section through its comments; not every file was read in full).
 
 ## Principles
@@ -41,7 +41,7 @@ Pain, in order of cost:
 
 | # | Phase | Size | Risk | Gate |
 |---|---|---|---|---|
-| 0 | **Safety net.** Fix the local `npm ci`, get lint and CI green (both known warnings). Add a lint ban on `Math.random` and `Date` in `src/engine`. Check in a golden-trace test (about 200 seeded AI-vs-AI games: action log plus state hash). Fix the flaky `customDecks` id-collision test. | 1-2 days | low | tests green, trace recorded |
+| 0 | **Safety net (DONE).** Fix the local `npm ci`, get lint and CI green (both known warnings). Add a lint ban on `Math.random` and `Date` in `src/engine`. Check in a golden-trace test (about 200 seeded AI-vs-AI games: action log plus state hash). Fix the flaky `customDecks` id-collision test. | 1-2 days | low | tests green, trace recorded |
 | 1 | **Mechanical splits.** Split `index.css` by system (board, fx, menus, codex), imported by component. Move the change log to `CHANGELOG.md` and the mechanics catalogue to `docs/MECHANICS.md`, so `CLAUDE.md` keeps rules and commands. Lazy-load the Rulebook, Codex, Deck Builder and Lobby. | 1-2 days | very low | build output identical, CSS brace check, bundle diff |
 | 2 | **UI asks the engine.** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
 | 3 | **Interaction as a reducer.** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
@@ -50,6 +50,12 @@ Pain, in order of cost:
 
 Order notes: Phases 0 and 1 are safe at any time. Phase 2 has the best return for the least risk (it removes rules
 living in two places). Phase 3 is where most bugs will hide, so do it only with Phase 2 in place.
+
+Phase 0 result: CI lint is green again (the two warnings were fixed); `npm install` restored eslint and jsdom locally; an
+ESLint rule now bans nondeterminism in `src/engine` and `src/ai`; the golden-trace test (`src/engine/__tests__/golden.test.ts`)
+fingerprints 224 seeded games in about 5 s; the flaky custom-deck id test was a real (rare) id collision and is fixed in
+`newCustomId`. The golden trace is the gate for every later phase: it must stay green through Phases 1-5, and is regenerated
+(`UPDATE_GOLDEN=1`) only for an intended change in play.
 
 ## Not recommended
 

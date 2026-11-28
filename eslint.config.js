@@ -30,6 +30,25 @@ export default tseslint.config(
     },
   },
   {
+    // The engine and the AI must be deterministic: online play replays the action log on both clients, so any clock or
+    // unseeded random in here desyncs a match. Use the game's own rng (`s.rngState`, src/engine/rng.ts) instead.
+    files: ['src/engine/**/*.ts', 'src/ai/**/*.ts'],
+    ignores: ['**/__tests__/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'Math', property: 'random', message: 'Not deterministic: use the game rng (state.rngState).' },
+        { object: 'crypto', property: 'randomUUID', message: 'Not deterministic: the engine must replay identically.' },
+        { object: 'crypto', property: 'getRandomValues', message: 'Not deterministic: the engine must replay identically.' },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'Date', message: 'Clocks are not deterministic: the engine must replay identically.' },
+        { name: 'performance', message: 'Clocks are not deterministic: the engine must replay identically.' },
+      ],
+    },
+  },
+  {
     // Tests and tooling: node globals, and `any` is fine in a fixture.
     files: ['**/__tests__/**', '*.config.{ts,js}'],
     languageOptions: { globals: { ...globals.node } },

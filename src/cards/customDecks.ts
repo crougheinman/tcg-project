@@ -141,8 +141,11 @@ function writeAll(list: CustomDeck[]): void {
   }
 }
 
+// A per-session counter makes two ids made in the same millisecond differ for certain; the time and the random tail keep ids
+// from different tabs and sessions apart. (Time plus four random characters alone collided now and then in a tight loop.)
+let idSeq = 0;
 export function newCustomId(): string {
-  return `${PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return `${PREFIX}${Date.now().toString(36)}${(idSeq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
 /** Insert or replace by id. */
