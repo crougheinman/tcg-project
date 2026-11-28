@@ -1,6 +1,6 @@
 # Refactoring plan
 
-Status: Phases 0-3 done (see their notes below); Phases 4-5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
+Status: Phases 0-4 done (see their notes below); Phase 5 not started. Written after a read-only survey (file sizes, hook counts, layering, bundle
 output, and `Board.tsx` read section by section through its comments; not every file was read in full).
 
 ## Principles
@@ -45,7 +45,7 @@ Pain, in order of cost:
 | 1 | **Mechanical splits (DONE).** Split `index.css` by system (board, fx, menus, codex), imported by component. Move the change log to `CHANGELOG.md` and the mechanics catalogue to `docs/MECHANICS.md`, so `CLAUDE.md` keeps rules and commands. Lazy-load the Rulebook, Codex, Deck Builder and Lobby. | 1-2 days | very low | build output identical, CSS brace check, bundle diff |
 | 2 | **UI asks the engine (DONE).** Extract a pure `playOptions` module replacing `Board`'s `canPlay`, cycle, ability, equip and unearth checks, built on `legalActions` and explain-style reasons. Add a property test: UI-enabled actions equal engine-legal actions. | 3-4 days | medium | new property test, scenarios 40/40 |
 | 3 | **Interaction as a reducer (DONE, partly: see the result note).** Replace the scattered mode state with one pure `interaction` state machine (idle, castTarget, cycle, ability, equip, unearth, loot, ninjutsu, blockPlan), testable on node without jsdom. Then extract `useBoardHold` and a pure `autopilot(state, me)` for the auto-skip and auto-resolve rules. `Board` ends as roughly 400 lines of composition. | 4-6 days | medium-high | state-machine tests, smoke 8/8, real browser at 4 widths |
-| 4 | **Pure fx cues.** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
+| 4 | **Pure fx cues (DONE).** `fxCues(before, after, ctx)` becomes the one place that diffs states, absorbing the existing cue helpers and the trigger loop. `BoardFx` only schedules and plays them. | 2-3 days | medium | cue tests, visual spot checks |
 | 5 | **Store and engine structure (optional).** Split `gameStore` into a match session (modes, net, resume) and telegraph timing behind the same Zustand API. Split `reducer.ts` by domain (combat, cast, triggers, effects, graveyard). Freeze the card registry and give tests a registration helper. | 5+ days | high | golden trace, `SEEDS=100` fuzz, PvP replay |
 
 Order notes: Phases 0 and 1 are safe at any time. Phase 2 has the best return for the least risk (it removes rules
@@ -78,6 +78,15 @@ candidates (a pure `coachTip(game, ix)`, then `ActionBar`, `Battlefield`, `GameM
 property test (taps only ever send legal actions) found a real bug (the avatar was tappable for creature-only spells). Not run here: scenarios,
 smoke (no Playwright) and phone widths; the owner should run `npm run qa:scenarios` and `npm run qa:smoke` where Playwright exists before
 relying on this.
+
+Phase 4 result: `src/ui/fxCues.ts` is the one pure diff (`fxCues(before, after, { reducedMotion })` returns an `FxPlan` of plain data with every
+delay already worked out; it calls the existing `momentCues` / `zoneCues` / `triggerCues`, which keep their own tests, and the formerly inline spell-trigger
+loop became its `spellTriggers`). `BoardFx.tsx` went from 1,004 to 815 lines and keeps only DOM lookups, timers, store pushes and the animations. The
+gate was stronger than "cue tests": `fxCues.node.test.ts` copies the old inline logic and compares it with the plan over every step of whole AI-vs-AI games
+(9,414 steps, every deck pair, reduced motion on one step in seven), checks the games reach each cue, and adds hand-built steps for what the AI rarely does;
+20 mutations of `fxCues.ts` each fail a test. Not run: scenarios and smoke (no Playwright), phone widths, and the first-strike cinematic and a blocked
+clash in a real browser (an unblocked first-striker attack, a Scorch kill with a Pyre Adept trigger and the cast / trigger spotlights were driven for real; the
+rest is covered by the plan comparison, since the playing code is a straight transcription of the old code).
 
 ## Not recommended
 

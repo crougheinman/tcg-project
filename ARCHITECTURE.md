@@ -200,8 +200,9 @@ the realtime channel.
 
 **UI — `src/ui`.** ~24 files. `Board.tsx` (~919 lines) is a god component owning all interaction
 state (selection, attackers, blocks, targeting, menus, coach tips) and the layout. `BoardFx.tsx` is
-a read-only VFX orchestrator: one big `useEffect` keyed on `game` diffs prev vs next and imperatively
-spawns ~15 effect kinds via `getBoundingClientRect` on `data-iid`-tagged nodes. Three visual engines
+a read-only VFX orchestrator: one `useEffect` keyed on `game` asks the pure `fxCues(before, after, ctx)`
+(`fxCues.ts`) what the step looked like, then imperatively spawns ~15 effect kinds from that plan via
+`getBoundingClientRect` on `data-iid`-tagged nodes (the diff and the delays are the pure, tested part). Three visual engines
 coexist: framer-motion (declarative card motion), the Web Animations API (combat lunges/shakes, to
 avoid fighting framer's transform ownership), and a single lazy-loaded three.js particle overlay
 (`Vfx.tsx`). Fx overlays render as siblings of `.board` (not children) because `.board` gets a CSS

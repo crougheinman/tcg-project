@@ -50,7 +50,7 @@ the change (below). Playwright is not a project dependency; it must exist where 
 - **`src/ai`**: ranks `legalActions`; judges blocks with `duel`; never invents moves.
 - **`src/store/gameStore.ts`**: the only place with side effects (timers, net, storage). Telegraphs (cast
   windows, charge-ups, AI pauses) live here and in `src/ui/fxTiming.ts`.
-- **`src/ui`**: `Board.tsx` and friends; `BoardFx` is a read-only visual layer; pure helpers
+- **`src/ui`**: `Board.tsx` and friends; `BoardFx` is a read-only visual layer: `fxCues.ts` is the ONE pure diff of two game states into an `FxPlan` (what to show and when, every delay already worked out; it calls `momentCues` / `zoneCues` / `triggerCues`; tested against a copy of the old inline diff over whole games), and `BoardFx` only finds the elements, starts the animations and owns the timers, so a new effect is a field in `FxPlan` plus a test, not another branch in the effect; pure helpers
   (`blockSelection`, `combatTally`, `phaseInfo`, `resultStats`) are unit-tested in the jsdom project. **The board asks the engine and
   keeps no rules of its own:** `playOptions.ts` turns `legalActions` into card-id sets (what is playable / cyclable / ...);
   `interaction.ts` is the one pure state machine for what the player is in the middle of (a spell waiting for its target, cycle /

@@ -26,6 +26,16 @@ export function* states(): Generator<GameState> {
   }
 }
 
+// Every step of the same real games as a (before, after) pair: what the board's fx diff sees each time the state changes.
+export function* transitions(): Generator<{ before: GameState; after: GameState }> {
+  let prev: GameState | null = null;
+  for (const g of states()) {
+    // `states` yields a game's states in order; a new game starts again at turn 1 with a different seed
+    if (prev && prev.seed === g.seed) yield { before: prev, after: g };
+    prev = g;
+  }
+}
+
 // A real state, with the zones scrambled: random cards (any non-token def) in both hands, graveyards and battlefields, random
 // tapped / summoning-sick flags, random land-drop. Phase, active player and combat are kept from the real state, so every phase and
 // the block step occur. This reaches what AI games rarely do: hexproof targets, wards, equipment, unearth, flashback, tapped targets.

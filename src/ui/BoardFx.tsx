@@ -2,9 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { getDef } from '../cards/cards';
-import { isCreature, isLand, power, toughness } from '../engine/rules';
+import { isCreature } from '../engine/rules';
 import type { CardInstance, GameState, PlayerId } from '../engine/types';
-import { findFirstStrikeClash } from './firstStrike';
+import { fxCues, type FxPlan } from './fxCues';
 import { opponentOf } from '../engine/types';
 import { useGame } from '../store/gameStore';
 import { DestroyFx } from './DestroyFx';
@@ -23,7 +23,6 @@ import { LandAbsorbFx, type LandAbsorb } from './LandAbsorbFx';
 import { ProjectileFx, type Projectile } from './Projectile';
 import {
   CHARGE_MS,
-  HEAL_SPELLS,
   ATTACK_MS,
   DEATH_CRACK_MS,
   DEATH_DUST_MS,
@@ -32,27 +31,18 @@ import {
   IMPACT_MS,
   WINDUP_MS,
   PARKED_CUE_FAILSAFE_MS,
-  FIST_TRAVEL_MS,
   PUNCH_MS,
   SLAM_DUST_MS,
-  SMOKE_SPELLS,
-  STRIKE_STAGGER_MS,
   TRIGGER_CHARGE_MS,
   TRIGGER_CUTIN_MS,
   DISCARD_FX_MS,
   RAISE_FX_MS,
-  TRIGGER_CUTINS,
-  TRIGGER_SPOT_MS,
-  travelMsFor,
-  fsIntroMs,
-  fsSpotMs,
 } from './fxTiming';
 import { FirstStrikeFx } from './FirstStrikeFx';
 import { CrackFx, DustFx } from './ShatterFx';
 import { useTimers } from './useTimers';
-import { momentCues, type MomentCue } from './momentCues';
-import { cutInRemainingMs, zoneCues } from './zoneCues';
-import { triggerCues } from './triggerCues';
+import type { MomentCue } from './momentCues';
+import { cutInRemainingMs } from './zoneCues';
 import { ZoneFx } from './ZoneFx';
 import type { Burst } from './Vfx';
 
@@ -205,15 +195,16 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
     wasLocked.current = locked;
   }, [locked, flushCues]);
 
-  // Spawn three.js particle bursts on damage (face + surviving creatures).
+  // Each new game state: `fxCues` (fxCues.ts, pure and tested) works out what the step looked like and when each part lands; this
+  // turns that plan into pixels: finds the elements, starts the animations, owns the timers. No game rules are read here.
   useEffect(() => {
     const before = prevGame.current;
     prevGame.current = game;
     if (!before || before === game) return;
-    // A different game replaced this one (Play Again). Diffing the old table
-    // against a fresh one reads every creature as "destroyed" and used to set
-    // them all on fire; there is nothing to animate between two games.
-    if (before.seed !== game.seed || game.turn < before.turn) {
+    const plan = fxCues(before, game, { reducedMotion: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches });
+    // A different game replaced this one (Play Again). Diffing the old table against a fresh one reads every creature as
+    // "destroyed" and used to set them all on fire; there is nothing to animate between two games.
+    if (plan.newGame) {
       clearAll();
       parkedCues.current = [];
       creatureRects.current = {};
@@ -224,6 +215,7 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
       setDusts([]);
       return;
     }
+    const players = ['A', 'B'] as PlayerId[];
     const add: Burst[] = [];
     const spawnAt = (sel: string, color: string, n: number) => {
       const el = document.querySelector(sel);
@@ -231,153 +223,55 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
       const r = el.getBoundingClientRect();
       add.push({ id: burstId.current++, x: r.left + r.width / 2, y: r.top + r.height / 2, color, n });
     };
-    // Spells that just entered a graveyard this action (sorcery or instant). A damage
-    // spell defers its shake + explosion to the bolt's impact, so the hit lands with it.
-    const graveBefore = new Set(
-      [...before.players.A.graveyard, ...before.players.B.graveyard].map((c) => c.iid),
-    );
-    const newSpells: { def: string; owner: PlayerId }[] = [];
-    for (const pid of ['A', 'B'] as PlayerId[])
-      for (const c of game.players[pid].graveyard)
-        if (!graveBefore.has(c.iid)) {
-          const t = getDef(c.def).type;
-          if (t === 'sorcery' || t === 'instant') newSpells.push({ def: c.def, owner: pid });
-        }
-    const dmgSpell = newSpells.find((sp) => getDef(sp.def).effect?.type === 'damage');
-    const spellDamage = !!dmgSpell;
-    // Impact feedback waits for THIS projectile's flight; a shuriken is quicker
-    // than a bolt, and its damage numbers used to trail it by the difference.
-    const boltMs = dmgSpell ? travelMsFor(dmgSpell.def) : 0;
-    // A creature spell-trigger (Pyre Adept) will charge + shoot this action? Used to
-    // hold a non-damage-spell's damage numbers until that trigger bolt lands.
-    const triggerShot = newSpells.some((sp) => {
-      const spDef = getDef(sp.def);
-      return game.players[sp.owner].battlefield.some((cr) => {
-        const d = getDef(cr.def);
-        return d.spellTrigger?.type === 'damage' && !(spDef.type === 'instant' && !d.spellTriggerInstant);
-      });
-    });
+    const resolved = plan.combat;
+    const selOf = (t: NonNullable<FxPlan['damageTarget']>) => (t.kind === 'player' ? `[data-player="${t.player}"]` : `[data-iid="${t.iid}"]`);
 
-    // Resolved combat this action? Its feedback is choreographed: strike i lands at
-    // strikeDelay(i), so damage numbers / bursts wait for the first hit instead of
-    // appearing before the attacker has even moved.
-    const resolved = game.lastCombat;
-    const combatHit = before.phase === 'combat_block' && game.phase === 'end' && !!resolved;
-    const blockerByAtk: Record<string, string> = {};
-    if (resolved) for (const [blk, atk] of Object.entries(resolved.blocks)) blockerByAtk[atk] = blk;
-    // A first striker clashing with a blocker/attacker gets a cinematic first: its card floats
-    // under "First Strike!", then a blackout and three slashes. Combat's strikes wait for it
-    // (fsShift). Skipped for reduced motion, which would otherwise just black the screen out.
-    const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const fsClash = reduced ? null : findFirstStrikeClash(before, game);
-    const fsShift = fsClash ? fsIntroMs(fsClash.card.def) : 0;
-    const strikeDelay = (i: number) => fsShift + i * STRIKE_STAGGER_MS + IMPACT_MS;
-    const firstUnblocked = resolved
-      ? resolved.attackers.findIndex((a) => !blockerByAtk[a])
-      : -1;
-    const faceDmgDelay = combatHit && firstUnblocked >= 0 ? strikeDelay(firstUnblocked) : 0;
-
-    let dmgTargetSel: string | null = null; // who/what just took damage (for the spell fx)
+    // Damage: a burst and a number at each avatar that lost life, a burst on each surviving creature that took damage.
     const newDmgNums: { id: number; x: number; y: number; amt: number }[] = [];
-    for (const pid of ['A', 'B'] as PlayerId[]) {
-      const d = before.players[pid].life - game.players[pid].life;
-      if (d > 0) {
-        dmgTargetSel = `[data-player="${pid}"]`;
-        spawnAt(`[data-player="${pid}"]`, '#ff7a33', Math.min(48, 14 + d * 3));
-        const el = document.querySelector(`[data-player="${pid}"]`);
-        if (el) {
-          const r = el.getBoundingClientRect();
-          newDmgNums.push({ id: dmgId.current++, x: r.left + r.width / 2, y: r.top, amt: d });
-          // spell damage shakes on bolt impact; combat damage shakes on strike impact
-          if (!spellDamage && !combatHit) shakeEl(el as HTMLElement);
-        }
+    for (const l of plan.lifeLost) {
+      spawnAt(`[data-player="${l.player}"]`, '#ff7a33', Math.min(48, 14 + l.amount * 3));
+      const el = document.querySelector(`[data-player="${l.player}"]`);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        newDmgNums.push({ id: dmgId.current++, x: r.left + r.width / 2, y: r.top, amt: l.amount });
+        // spell damage shakes on bolt impact; combat damage shakes on strike impact
+        if (plan.shakeAvatars) shakeEl(el as HTMLElement);
       }
     }
     // Lifelink: life gained in combat floats up in green at the avatar (spell heals have their own ritual).
-    if (combatHit) {
-      for (const pid of ['A', 'B'] as PlayerId[]) {
-        const gain = game.players[pid].life - before.players[pid].life;
-        const el = gain > 0 ? document.querySelector(`[data-player="${pid}"]`) : null;
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        const f = { id: dmgId.current++, x: r.left + r.width / 2, y: r.top, text: `+${gain}`, up: true };
-        later(() => setStatFloats((sf) => [...sf, f]), fsShift + IMPACT_MS + STRIKE_STAGGER_MS);
-      }
+    for (const g of plan.lifeGained) {
+      const el = document.querySelector(`[data-player="${g.player}"]`);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const f = { id: dmgId.current++, x: r.left + r.width / 2, y: r.top, text: `+${g.amount}`, up: true };
+      later(() => setStatFloats((sf) => [...sf, f]), resolved?.lifelinkAt ?? 0);
     }
-    const beforeDmg = new Map<string, number>();
-    for (const pid of ['A', 'B'] as PlayerId[])
-      for (const c of before.players[pid].battlefield)
-        if (isCreature(c)) beforeDmg.set(c.iid, c.damage);
-    for (const pid of ['A', 'B'] as PlayerId[])
-      for (const c of game.players[pid].battlefield)
-        if (isCreature(c) && c.damage > (beforeDmg.get(c.iid) ?? 0)) {
-          if (!dmgTargetSel) dmgTargetSel = `[data-iid="${c.iid}"]`;
-          spawnAt(`[data-iid="${c.iid}"]`, '#ff5a4a', 18);
-        }
-    // Flush damage feedback in sync with the hit that caused it: at the first
-    // strike's impact in combat, at the bolt's impact for a damage spell (the
-    // charge already played before this action resolved), else right away.
+    for (const iid of plan.damaged) spawnAt(`[data-iid="${iid}"]`, '#ff5a4a', 18);
     const flushDamage = () => {
       if (add.length) setBursts((b) => [...b, ...add]);
       if (newDmgNums.length) setDmgNums((n) => [...n, ...newDmgNums]);
     };
-    if (combatHit && (faceDmgDelay || fsShift)) later(flushDamage, faceDmgDelay || fsShift + IMPACT_MS);
-    else if (spellDamage) later(flushDamage, boltMs);
-    else if (triggerShot) later(flushDamage, TRIGGER_CHARGE_MS + FIST_TRAVEL_MS);
+    if (plan.damageFlushAt !== null) later(flushDamage, plan.damageFlushAt);
     else flushDamage();
 
-    // Creature stat changes -> a floating number at the creature (green up / red down),
-    // same drift-down-and-fade as the "Mana +1" float. Covers persistent changes the
-    // state diff can see: buffs/debuffs (power/toughness) and marked damage (e.g. burn,
-    // Whipflash). Combat damage on survivors clears in the same action, so it's not shown.
-    const beforeStats = new Map<string, { p: number; t: number; d: number }>();
-    for (const pid of ['A', 'B'] as PlayerId[])
-      for (const c of before.players[pid].battlefield)
-        if (isCreature(c)) beforeStats.set(c.iid, { p: power(c), t: toughness(c), d: c.damage });
+    // Floating numbers and labels at the creatures: stat changes (green up / red down) and trigger labels,
+    // same drift-down-and-fade as the "Mana +1" float.
     const newStatFloats: { id: number; x: number; y: number; text: string; up: boolean }[] = [];
-    for (const pid of ['A', 'B'] as PlayerId[])
-      for (const c of game.players[pid].battlefield) {
-        if (!isCreature(c)) continue;
-        const b = beforeStats.get(c.iid);
-        if (!b) continue; // just entered — no delta to show
-        const dP = power(c) - b.p;
-        const dT = toughness(c) - b.t;
-        const dDmg = c.damage - b.d;
-        let text: string | null = null;
-        let up = true;
-        if (dP !== 0 || dT !== 0) {
-          up = dP + dT > 0; // buffs are +/+, debuffs -/-
-          text = `${dP >= 0 ? '+' : ''}${dP}/${dT >= 0 ? '+' : ''}${dT}`;
-        } else if (dDmg > 0) {
-          up = false; // took (persistent) damage — durability down
-          text = `-${dDmg}`;
-        }
-        if (!text) continue;
-        const el = document.querySelector(`[data-iid="${c.iid}"]`);
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        newStatFloats.push({ id: dmgId.current++, x: r.left + r.width / 2, y: r.top + 6, text, up });
-      }
-    // Landfall / attack trigger / Battle cry / Exalted / Morbid: a label over the creature that did it (well above the stat float so they do not overlap)
-    for (const cue of triggerCues(before, game)) {
-      const el = document.querySelector(`[data-iid="${cue.iid}"]`);
+    for (const f of plan.floats) {
+      const el = document.querySelector(`[data-iid="${f.iid}"]`);
       if (!el) continue;
       const r = el.getBoundingClientRect();
-      newStatFloats.push({ id: dmgId.current++, x: r.left + r.width / 2, y: r.top - 34, text: cue.label, up: true });
+      newStatFloats.push({ id: dmgId.current++, x: r.left + r.width / 2, y: r.top + f.lift, text: f.text, up: f.up });
     }
     if (newStatFloats.length) setStatFloats((s) => [...s, ...newStatFloats]);
 
-    // Spell impact: a damage spell fires a bolt from the caster's avatar to its
-    // target — burst + shake + creature-destroy all land on impact. Any charge-up
-    // already played (store-driven) before this action resolved, so here we just
-    // fire the bolt. If the target creature just DIED, aim at its last known spot
-    // (its DOM node is gone) so the bolt still lands where the creature stood.
-    const aliveNow = new Set(
-      [...game.players.A.battlefield, ...game.players.B.battlefield].map((c) => c.iid),
-    );
+    // Spell impact: a damage spell fires a bolt from the caster's avatar to its target; burst + shake + creature-destroy all land
+    // on impact. Any charge-up already played (store-driven) before this action resolved, so here we just fire the bolt. If the
+    // target creature just DIED, aim at its last known spot (its DOM node is gone) so the bolt still lands where it stood.
     let spellToX = 0;
     let spellToY = 0;
     let spellHasTarget = false;
+    const dmgTargetSel = plan.damageTarget ? selOf(plan.damageTarget) : null;
     let spellTargetSel: string | null = dmgTargetSel;
     if (dmgTargetSel) {
       const r = document.querySelector(dmgTargetSel)?.getBoundingClientRect();
@@ -388,27 +282,18 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
       }
     }
     if (!spellHasTarget) {
-      for (const pid of ['A', 'B'] as PlayerId[]) {
-        for (const c of before.players[pid].battlefield) {
-          if (isCreature(c) && !aliveNow.has(c.iid) && creatureRects.current[c.iid]) {
-            const r = creatureRects.current[c.iid];
-            spellToX = r.x;
-            spellToY = r.y;
-            spellHasTarget = true;
-            spellTargetSel = null; // creature is gone — nothing to shake on impact
-            break;
-          }
-        }
-        if (spellHasTarget) break;
+      const gone = plan.deaths.find((d) => creatureRects.current[d.card.iid]);
+      if (gone) {
+        const r = creatureRects.current[gone.card.iid];
+        spellToX = r.x;
+        spellToY = r.y;
+        spellHasTarget = true;
+        spellTargetSel = null; // creature is gone: nothing to shake on impact
       }
     }
-    for (const sp of newSpells) {
-      // Smoke spells (Grasp/Withering) and heal spells (Soothe/Soul Siphon) own their
-      // whole sequence via the telegraph; no generic bolt or flash for them.
-      if (SMOKE_SPELLS.has(sp.def) || HEAL_SPELLS.has(sp.def)) continue;
+    for (const sp of plan.spellFx) {
       const theme = SPELL_FX[sp.def] ?? SPELL_FX.default;
-      const isDmg = getDef(sp.def).effect?.type === 'damage';
-      if (isDmg && spellHasTarget) {
+      if (sp.damage && spellHasTarget) {
         const av = document.querySelector(`[data-player="${sp.owner}"]`);
         const ar = av?.getBoundingClientRect();
         setProjectiles((p) => [
@@ -421,7 +306,7 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
             toY: spellToY,
             targetSel: spellTargetSel,
             theme,
-            kind: sp.def === 'shuriken_volley' ? 'shuriken' : 'bolt',
+            kind: sp.shuriken ? 'shuriken' : 'bolt',
           },
         ]);
       } else {
@@ -437,70 +322,48 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
       }
     }
 
-    // Creature spell-triggers (Pyre Adept & friends): when their controller casts a
-    // matching spell, EACH such creature charges a bolt at its own card, then shoots
-    // it at the opponent. The charge appears exactly where the creature stands.
-    for (const sp of newSpells) {
-      const spDef = getDef(sp.def);
-      const oppId = opponentOf(sp.owner);
+    // Creature spell-triggers (Pyre Adept & friends): each charges a bolt at its own card, then shoots it at the opponent.
+    // The charge appears exactly where the creature stands.
+    for (const t of plan.spellTriggers) {
+      if (t.spotlight) useGame.getState().pushSpotlight(t.spotlight);
+      if (!t.shoots) continue;
+      const cr = t.creature;
+      const oppId = opponentOf(t.owner);
       const oppAv = document.querySelector(`[data-player="${oppId}"]`);
       const or = oppAv?.getBoundingClientRect();
-      let spotted = 0;
-      for (const cr of game.players[sp.owner].battlefield) {
-        const crDef = getDef(cr.def);
-        if (!crDef.spellTrigger) continue;
-        if (spDef.type === 'instant' && !crDef.spellTriggerInstant) continue;
-        // the creature's card floats up and glows while its skill fires (at most two, so a
-        // wide board of triggers can't wall off the table)
-        if (spotted++ < 2) {
-          useGame.getState().pushSpotlight({
-            card: cr,
-            ownerId: sp.owner,
-            label: `✦ ${crDef.name} triggers`,
-            ...(TRIGGER_CUTINS[cr.def]
-              ? { ms: TRIGGER_CUTIN_MS, cutIn: TRIGGER_CUTINS[cr.def] }
-              : { ms: TRIGGER_SPOT_MS }),
-          });
-        }
-        if (crDef.spellTrigger.type !== 'damage') continue;
-        const el = document.querySelector(`[data-iid="${cr.iid}"]`);
-        if (!el) continue;
-        const cardR = el.getBoundingClientRect();
-        const fromX = cardR.left + cardR.width / 2;
-        const fromY = cardR.top + cardR.height / 2;
-        const toX = or ? or.left + or.width / 2 : fromX;
-        const toY = or ? or.top + or.height / 2 : fromY;
-        const chId = dmgId.current++;
-        setCharges((c) => [
-          ...c,
-          { id: chId, x: fromX, y: fromY, theme: TRIGGER_THEME, ms: TRIGGER_CHARGE_MS },
+      const el = document.querySelector(`[data-iid="${cr.iid}"]`);
+      if (!el) continue;
+      const cardR = el.getBoundingClientRect();
+      const fromX = cardR.left + cardR.width / 2;
+      const fromY = cardR.top + cardR.height / 2;
+      const toX = or ? or.left + or.width / 2 : fromX;
+      const toY = or ? or.top + or.height / 2 : fromY;
+      const chId = dmgId.current++;
+      setCharges((c) => [...c, { id: chId, x: fromX, y: fromY, theme: TRIGGER_THEME, ms: TRIGGER_CHARGE_MS }]);
+      later(() => {
+        setCharges((c) => c.filter((x) => x.id !== chId));
+        // The Adept jabs toward the target as the flaming fist leaves its card.
+        punchTo(stackEl(cr.iid), oppAv);
+        setProjectiles((p) => [
+          ...p,
+          {
+            id: dmgId.current++,
+            fromX,
+            fromY,
+            toX,
+            toY,
+            targetSel: `[data-player="${oppId}"]`,
+            theme: TRIGGER_THEME,
+            kind: 'fist',
+          },
         ]);
-        later(() => {
-          setCharges((c) => c.filter((x) => x.id !== chId));
-          // The Adept jabs toward the target as the flaming fist leaves its card.
-          punchTo(stackEl(cr.iid), oppAv);
-          setProjectiles((p) => [
-            ...p,
-            {
-              id: dmgId.current++,
-              fromX,
-              fromY,
-              toX,
-              toY,
-              targetSel: `[data-player="${oppId}"]`,
-              theme: TRIGGER_THEME,
-              kind: 'fist',
-            },
-          ]);
-        }, TRIGGER_CHARGE_MS);
-      }
+      }, TRIGGER_CHARGE_MS);
     }
 
     // Signature moments (The Charge, Thunder, Last breath): the creature's card floats up under its cut-in.
-    // Fired from the diff, so it plays alongside the action and never delays it (online included).
     // Declaring attackers also raises the block-step phase banner, so The Charge is parked until the banner
     // has left (`locked` falls), with a failsafe in case no banner ever comes.
-    for (const cue of momentCues(before, game)) {
+    for (const cue of plan.moments) {
       if (cue.on === 'attack') {
         parkedCues.current.push(cue);
         later(flushCues, PARKED_CUE_FAILSAFE_MS);
@@ -509,7 +372,7 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
 
     // A card changed zone because of a skill: Rot discards one, Grave Call returns one. It is shown after the
     // cast's cut-in has finished (online the cut-in plays alongside the action, so wait out what is left of it).
-    for (const cue of zoneCues(before, game)) {
+    for (const cue of plan.zones) {
       const st = useGame.getState();
       const mineId = st.mode === 'hotseat' ? before.active : st.myId;
       const wait = cutInRemainingMs(st.spotlights, cue.kind === 'discard' ? ['rot'] : ['grave'], Date.now());
@@ -521,68 +384,53 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
 
     // A land just entered -> it vaporizes into a blue mana orb that flies to its
     // controller's avatar (the land card itself is hidden; the mana readout is it now).
-    const battleBefore = new Set(
-      [...before.players.A.battlefield, ...before.players.B.battlefield].map((c) => c.iid),
-    );
     const newLands: LandAbsorb[] = [];
-    for (const pid of ['A', 'B'] as PlayerId[]) {
-      for (const c of game.players[pid].battlefield) {
-        if (!battleBefore.has(c.iid) && isLand(c)) {
-          const avatar = document.querySelector(`[data-player="${pid}"]`);
-          const bf = avatar?.closest('.player-zone')?.querySelector('.battlefield') ?? null;
-          const fr = bf?.getBoundingClientRect();
-          const ar = avatar?.getBoundingClientRect();
-          if (!ar) continue;
-          const toX = ar.left + ar.width / 2;
-          const toY = ar.top + ar.height / 2;
-          newLands.push({
-            id: dmgId.current++,
-            fromX: fr ? fr.left + fr.width / 2 : toX,
-            fromY: fr ? fr.top + fr.height / 2 : toY - 80,
-            toX,
-            toY,
-            art: getDef(c.def).art,
-            pid,
-          });
-        }
-      }
+    for (const land of plan.landsEntered) {
+      const avatar = document.querySelector(`[data-player="${land.owner}"]`);
+      const bf = avatar?.closest('.player-zone')?.querySelector('.battlefield') ?? null;
+      const fr = bf?.getBoundingClientRect();
+      const ar = avatar?.getBoundingClientRect();
+      if (!ar) continue;
+      const toX = ar.left + ar.width / 2;
+      const toY = ar.top + ar.height / 2;
+      newLands.push({
+        id: dmgId.current++,
+        fromX: fr ? fr.left + fr.width / 2 : toX,
+        fromY: fr ? fr.top + fr.height / 2 : toY - 80,
+        toX,
+        toY,
+        art: land.art,
+        pid: land.owner,
+      });
     }
     if (newLands.length) setLandAbsorbs((la) => [...la, ...newLands]);
 
     // A creature just entered -> table-smash dust when its slam lands (~140ms in).
-    for (const pid of ['A', 'B'] as PlayerId[]) {
-      for (const c of game.players[pid].battlefield) {
-        if (!battleBefore.has(c.iid) && isCreature(c)) {
-          const el = document.querySelector(`[data-iid="${c.iid}"]`);
-          if (!el) continue;
-          const r = el.getBoundingClientRect();
-          const d = { id: dmgId.current++, x: r.left + r.width / 2, y: r.top + r.height * 0.78 };
-          later(() => setDusts((s) => [...s, d]), SLAM_DUST_MS);
-          later(() => setDusts((s) => s.filter((x) => x.id !== d.id)), SLAM_DUST_MS + 800);
-        }
-      }
+    for (const iid of plan.creaturesEntered) {
+      const el = document.querySelector(`[data-iid="${iid}"]`);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const d = { id: dmgId.current++, x: r.left + r.width / 2, y: r.top + r.height * 0.78 };
+      later(() => setDusts((s) => [...s, d]), SLAM_DUST_MS);
+      later(() => setDusts((s) => s.filter((x) => x.id !== d.id)), SLAM_DUST_MS + 800);
     }
 
-    // Combat strike choreography: each attacker strikes in turn (STRIKE_STAGGER_MS
-    // apart); its slash / shield-pop / shake land at the lunge's impact moment.
-    // (lastCombat, not combat — blocks never persist during combat_block.)
-    if (fsClash) {
+    // A first striker clashing with a blocker/attacker gets a cinematic first: its card floats under "First Strike!", then a
+    // blackout and three slashes. Combat's strikes wait for it (fsShift).
+    if (plan.firstStrike) {
+      const fs = plan.firstStrike;
       const st = useGame.getState();
       const mineId = st.mode === 'hotseat' ? before.active : st.myId;
-      const spotMs = fsSpotMs(fsClash.card.def); // longer when the first striker has a cut-in (Kensei Duelist)
-      st.pushSpotlight({
-        card: fsClash.card,
-        ownerId: fsClash.owner,
-        label: 'First Strike!',
-        ms: spotMs,
-        cutIn: FS_CUTINS[fsClash.card.def],
-      });
-      const fx = { id: dmgId.current++, side: fsClash.owner === mineId ? ('me' as const) : ('foe' as const) };
-      later(() => setFsFx(fx), spotMs);
-      later(() => setFsFx((cur) => (cur?.id === fx.id ? null : cur)), spotMs + FS_SLASH_MS);
+      st.pushSpotlight({ card: fs.card, ownerId: fs.owner, label: 'First Strike!', ms: fs.spotMs, cutIn: FS_CUTINS[fs.card.def] });
+      const fx = { id: dmgId.current++, side: fs.owner === mineId ? ('me' as const) : ('foe' as const) };
+      later(() => setFsFx(fx), fs.spotMs);
+      later(() => setFsFx((cur) => (cur?.id === fx.id ? null : cur)), fs.spotMs + FS_SLASH_MS);
     }
-    if (combatHit && resolved) {
-      const defenderShield =document.querySelector(`[data-player="${opponentOf(before.active)}"]`);
+
+    // Combat strike choreography: each attacker strikes in turn (STRIKE_STAGGER_MS apart); its slash / shield-pop / shake
+    // land at the lunge's impact moment. (lastCombat, not combat: blocks never persist during combat_block.)
+    if (resolved) {
+      const defenderShield = document.querySelector(`[data-player="${opponentOf(before.active)}"]`);
       const spawnSlash = (el: Element | null) => {
         if (!el) return;
         const r = el.getBoundingClientRect();
@@ -593,15 +441,12 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
       const spawnBlock = (el: Element | null) => {
         if (!el) return;
         const r = el.getBoundingClientRect();
-        setBlockFx((b) => [
-          ...b,
-          { id: dmgId.current++, x: r.left + r.width / 2, y: r.top + r.height / 2 },
-        ]);
+        setBlockFx((b) => [...b, { id: dmgId.current++, x: r.left + r.width / 2, y: r.top + r.height / 2 }]);
       };
       resolved.attackers.forEach((atk, i) => {
-        const blk = blockerByAtk[atk];
+        const blk = resolved.blockerByAtk[atk];
         later(() => {
-          // re-query at strike time — dying cards are still in the DOM (exit fade)
+          // re-query at strike time: dying cards are still in the DOM (exit fade)
           const atkEl = stackEl(atk);
           if (blk) {
             lungeTo(atkEl, stackEl(blk)); // clash with the blocker
@@ -628,94 +473,60 @@ export function BoardFx({ game, locked = false }: { game: GameState; locked?: bo
               setFaceFlash((f) => f + 1);
             }, IMPACT_MS);
           }
-        }, fsShift + i * STRIKE_STAGGER_MS);
+        }, resolved.lungeAt[i]);
       });
     }
 
-    // A creature left the battlefield (destroyed). The visual matches the cause:
-    // Grasp -> stone debris, Withering -> green wither, else the fire sequence.
-    // Timing: combat waits for the killing strike; a fire-spell kill waits for the
-    // bolt; grasp/withering fire right away (their smoke telegraph already played).
-    const graspKill = newSpells.some((sp) => sp.def === 'grasp_from_grave');
-    const witherKill = newSpells.some((sp) => sp.def === 'withering_touch');
-    const deathStyle: 'fire' | 'debris' | 'wither' = graspKill
-      ? 'debris'
-      : witherKill
-        ? 'wither'
-        : 'fire';
-    const deathDelay = (iid: string): number => {
-      if (combatHit && resolved) {
-        const ai = resolved.attackers.indexOf(iid); // an attacker that died in a clash
-        if (ai >= 0) return strikeDelay(ai);
-        const atk = resolved.blocks[iid]; // a blocker: killed on its attacker's strike
-        const bi = atk ? resolved.attackers.indexOf(atk) : -1;
-        return bi >= 0 ? strikeDelay(bi) : 0;
+    // A creature left the battlefield (destroyed): it falls the way its cause says, when its cause lands (see fxCues).
+    for (const sp of plan.lastBreaths) useGame.getState().pushSpotlight(sp);
+    for (const d of plan.deaths) {
+      const c = d.card;
+      // Killed in combat: strike lands -> cracks (DEATH_CRACK_MS) -> pulverized (DEATH_DUST_MS).
+      // The card itself is held on the board until the pieces appear (Board's exit delay).
+      if (d.inCombat) {
+        const impactAt = d.delay;
+        const cid = dmgId.current++;
+        later(() => {
+          const el = stackEl(c.iid);
+          if (!el) return;
+          setCracks((k) => [...k, { id: cid, el }]);
+          later(() => setCracks((k) => k.filter((x) => x.id !== cid)), DEATH_CRACK_MS + 60);
+        }, impactAt);
+        later(() => {
+          const card = document.querySelector<HTMLElement>(`[data-iid="${c.iid}"]`);
+          if (!card) return;
+          const b = card.getBoundingClientRect(); // live: an attacker may have lunged
+          setCrumbles((cr) => [
+            ...cr,
+            {
+              id: cid,
+              x: b.left + b.width / 2,
+              y: b.top + b.height / 2,
+              w: card.offsetWidth,
+              h: card.offsetHeight,
+              art: getDef(c.def).art,
+              rot: c.tapped ? 90 : 0,
+            },
+          ]);
+          later(() => setCrumbles((cr) => cr.filter((x) => x.id !== cid)), DEATH_DUST_MS + 100);
+        }, impactAt + DEATH_CRACK_MS);
+        continue;
       }
-      if (graspKill || witherKill) return 0; // smoke already played; fade now
-      if (spellDamage) return boltMs; // explode when the bolt lands
-      return 0;
-    };
-    // A creature with a dies trigger floats up one last time as it falls (at most two at once).
-    let lastBreaths = 0;
-    for (const pid of ['A', 'B'] as PlayerId[]) {
-      for (const c of before.players[pid].battlefield) {
-        if (isCreature(c) && !aliveNow.has(c.iid) && getDef(c.def).onDeath && lastBreaths++ < 2) {
-          useGame.getState().pushSpotlight({ card: c, ownerId: pid, label: '✦ Last breath', ms: TRIGGER_SPOT_MS });
-        }
-      }
-    }
-    for (const pid of ['A', 'B'] as PlayerId[]) {
-      for (const c of before.players[pid].battlefield) {
-        if (isCreature(c) && !aliveNow.has(c.iid)) {
-          // Killed in combat: strike lands -> cracks (DEATH_CRACK_MS) -> pulverized (DEATH_DUST_MS).
-          // The card itself is held on the board until the pieces appear (Board's exit delay).
-          if (combatHit && resolved && (resolved.attackers.includes(c.iid) || c.iid in resolved.blocks)) {
-            const impactAt = deathDelay(c.iid);
-            const cid = dmgId.current++;
-            later(() => {
-              const el = stackEl(c.iid);
-              if (!el) return;
-              setCracks((k) => [...k, { id: cid, el }]);
-              later(() => setCracks((k) => k.filter((x) => x.id !== cid)), DEATH_CRACK_MS + 60);
-            }, impactAt);
-            later(() => {
-              const card = document.querySelector<HTMLElement>(`[data-iid="${c.iid}"]`);
-              if (!card) return;
-              const b = card.getBoundingClientRect(); // live: an attacker may have lunged
-              setCrumbles((d) => [
-                ...d,
-                {
-                  id: cid,
-                  x: b.left + b.width / 2,
-                  y: b.top + b.height / 2,
-                  w: card.offsetWidth,
-                  h: card.offsetHeight,
-                  art: getDef(c.def).art,
-                  rot: c.tapped ? 90 : 0,
-                },
-              ]);
-              later(() => setCrumbles((d) => d.filter((x) => x.id !== cid)), DEATH_DUST_MS + 100);
-            }, impactAt + DEATH_CRACK_MS);
-            continue;
-          }
-          const r = creatureRects.current[c.iid];
-          if (!r) continue;
-          const fx = { id: dmgId.current++, x: r.x, y: r.y, style: deathStyle };
-          const delay = deathDelay(c.iid);
-          if (delay) later(() => setDestroys((d) => [...d, fx]), delay);
-          else setDestroys((d) => [...d, fx]);
-          // fire (DestroyFx) removes itself via onDone; debris/wither are one-shot
-          // framer sequences, so auto-clear them after they finish playing.
-          if (fx.style !== 'fire') {
-            later(() => setDestroys((d) => d.filter((x) => x.id !== fx.id)), delay + 1700);
-          }
-        }
+      const r = creatureRects.current[c.iid];
+      if (!r) continue;
+      const fx = { id: dmgId.current++, x: r.x, y: r.y, style: d.style };
+      if (d.delay) later(() => setDestroys((ds) => [...ds, fx]), d.delay);
+      else setDestroys((ds) => [...ds, fx]);
+      // fire (DestroyFx) removes itself via onDone; debris/wither are one-shot
+      // framer sequences, so auto-clear them after they finish playing.
+      if (fx.style !== 'fire') {
+        later(() => setDestroys((ds) => ds.filter((x) => x.id !== fx.id)), d.delay + 1700);
       }
     }
 
     // Record current creature positions for next time (used when they die).
     const rects: Record<string, { x: number; y: number }> = {};
-    for (const pid of ['A', 'B'] as PlayerId[]) {
+    for (const pid of players) {
       for (const c of game.players[pid].battlefield) {
         if (!isCreature(c)) continue;
         const el = document.querySelector(`[data-iid="${c.iid}"]`);
