@@ -110,7 +110,7 @@ const INSTALL = async () => {
     for (const [side, pid] of [['me', 'A'], ['opp', 'B']]) {
       const P = g.players[pid];
       const dom = new Set(qa(`.player-zone.${side} .row.creatures [data-iid]`).map((e) => e.dataset.iid));
-      const st = new Set(P.battlefield.filter(rules.isCreature).map((c) => c.iid));
+      const st = new Set(P.battlefield.filter((c) => rules.isCreature(c) || rules.isEquipment(c)).map((c) => c.iid)); // equipment is drawn at the end of the creature row
       for (const id of dom) if (!st.has(id)) persist(`GHOST_CARD|${id}`, now - (H.departed[id] || 0) > 3200, 600, `${side}: card ${id} still on the board after it left the game state`);
       for (const id of st) persist(`MISSING_CARD|${id}`, !dom.has(id) && now - (H.arrived[id] || 0) > 1500, 800, `${side}: creature ${id} in state but not on the board`);
       const tappedDom = new Set(qa(`.player-zone.${side} .row.creatures .card.tapped`).map((e) => e.dataset.iid));
@@ -232,22 +232,31 @@ async function playMatch(browser, A, B, idx) {
       try {
         // phone: cards fan over each other, so tap the visible left strip (like a thumb would)
         await freeze(loc);
-        await loc.click({ timeout: 6000, ...(VIEW === 'phone' ? { position: { x: 10, y: 16 } } : {}) });
+        // (a tapped creature is wider than its slot and a neighbour can sit over its left strip, so find a point of the card
+        // that really is on top: the first visible x from the left, like a thumb on the part you can see)
+        const tap = VIEW === 'phone' ? await loc.evaluate((el) => {
+          const r = el.getBoundingClientRect(), y = r.top + 16;
+          for (let x = r.left + 10; x < r.right - 4; x += 2) { const e = document.elementFromPoint(x, y); if (e && e.closest('[data-iid]') === el) return { x: x - r.left, y: 16 }; }
+          return null;
+        }).catch(() => null) : null;
+        await loc.click({ timeout: 6000, ...(VIEW === 'phone' ? { position: tap || { x: 10, y: 16 } } : {}) });
         await thaw(page);
         return true;
       } catch (e) {
         await thaw(page);
-        const msg = String(e.message).split('\n').filter((l) => /intercepts|not visible|outside|timeout/i.test(l)).slice(0, 2).join(' | ');
+        const msg = String(e.message).split('\n').filter((l) => /intercepts|not visible|outside|timeout|waiting for locator/i.test(l)).slice(0, 3).join(' | ');
         let diag = '';
         try {
           diag = await page.evaluate(() => {
             const st = window.__game.getState();
             const hand = [...document.querySelectorAll('.player-zone.me .hand .card')].map((c) => { const r = c.getBoundingClientRect(); const e = document.elementFromPoint(r.left + 10, r.top + 16); return `${st.game.players.A.hand.find((x) => x.iid === c.dataset.iid)?.def}[${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}w ${c.className.replace(/card |card-/g, '').slice(0, 40)}]->${e?.closest('.card')?.dataset.iid === c.dataset.iid ? 'ok' : 'COVERED:' + (e?.closest('.card')?.dataset.iid || e?.className || e?.tagName)}`; });
-            return ` || DIAG phase=${st.game.phase} actor=${st.game.active} charging=${st.charging?.kind} spots=${st.spotlights.length} pending=${!!st.game.pending} stage=${document.querySelector('.cast-spot') ? 'spot-visible' : 'none'} hand=${hand.join(' ; ')}`;
+            const row = [...document.querySelectorAll('.player-zone.opp .row.creatures .stack')].map((stk) => { const c = stk.querySelector('[data-iid]'); const r = c.getBoundingClientRect(); let vis = 0; for (let x = r.left + 1; x < r.right; x += 2) { const e = document.elementFromPoint(x, r.top + r.height / 2); if (e && e.closest('[data-iid]') === c) vis++; } return `${st.game.players.B.battlefield.find((b) => b.iid === c.dataset.iid)?.def}#${c.dataset.iid}[${Math.round(r.left)}..${Math.round(r.right)} vis=${vis * 2}px ${c.className.replace(/card |card-/g, '').slice(0, 30)}]`; });
+            const rowDiag = ' || OPP_ROW ' + row.join(' ');
+            return rowDiag + ` || DIAG phase=${st.game.phase} actor=${st.game.active} charging=${st.charging?.kind} spots=${st.spotlights.length} pending=${!!st.game.pending} stage=${document.querySelector('.cast-spot') ? 'spot-visible' : 'none'} hand=${hand.join(' ; ')}`;
           });
           await page.screenshot({ path: `${SHOTS}/gf-${A}-${B}-${Date.now()}.png` });
         } catch (e2) { diag = ' || DIAG failed ' + e2.message.slice(0, 80); }
-        stats.gestureFailures.push(`${what}: ${msg.replace(/\u001b\[[0-9;]*m/g, "").slice(0, 400)}${diag}`);
+        stats.gestureFailures.push(`${what}: ${msg.replace(/\u001b\[[0-9;]*m/g, "").slice(0, 900)}${diag}`);
         return false;
       }
     };
