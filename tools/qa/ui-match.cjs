@@ -343,6 +343,18 @@ async function playMatch(browser, A, B, idx) {
           ok = await clickEl(page.locator('.scry-modal button', { hasText: action.bottom ? 'Put on the bottom' : 'Keep on top' }).first(), 'Scry'); break;
         case 'castSorcery': {
           const card = await page.evaluate((iid) => { const g = window.__game.getState().game; return g.players.A.hand.find((c) => c.iid === iid)?.def; }, action.iid);
+          if (!card) { // not in my hand: a Flashback cast from my graveyard. Open the viewer and press Flashback on that card (the viewer groups copies, so match any copy of the same card). Flashback takes no options and no target.
+            bump('flashback'); await page.evaluate((a) => window.__H.setExpect([a]), action);
+            const iids = await page.evaluate((iid) => { const g = window.__game.getState().game.players.A.graveyard; const d = g.find((c) => c.iid === iid)?.def; return d ? g.filter((c) => c.def === d).map((c) => c.iid) : []; }, action.iid);
+            if (!iids.length) { await page.evaluate((m) => window.__H.note('GESTURE_NO_EFFECT', m), `castSorcery ${action.iid} is in neither my hand nor my graveyard`); ok = false; break; }
+            ok = await clickEl(page.locator('.player-zone.me .zone-btn.left').first(), 'graveyard');
+            if (ok) {
+              await page.locator('.zone-modal').first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+              const gcard = page.locator('.zone-modal .zone-card').filter({ has: page.locator(iids.map((i) => `[data-iid="${i}"]`).join(',')) }).first();
+              ok = await clickEl(gcard.locator('.zone-flash', { hasText: 'Flashback' }).first(), 'Flashback');
+            }
+            break;
+          }
           bump('cast:' + card); await page.evaluate((a) => window.__H.setExpect([a]), action);
           ok = await clickEl(cardLoc(action.iid, scopeHand), 'spell ' + card);
           // a modal / kicker / X spell opens its options first: set them as the action says, then Cast (the target, if any, comes after)
