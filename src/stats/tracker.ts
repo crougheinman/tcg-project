@@ -187,11 +187,14 @@ export function track(t: Tracker, before: GameState, action: Action, after: Game
       // Net life change per action: a loss is damage taken, a rise is life gained.
       if (a.life < b.life) t.players[pid].damage_taken += b.life - a.life;
       else if (a.life > b.life) t.players[pid].life_gained += a.life - b.life;
-      // Deaths: a non-token creature that left the battlefield for the graveyard, or one Undying has just brought back.
+      // Deaths: a non-token creature that left the battlefield for the graveyard (or, unearthed, for exile), or one Undying has just brought back.
       for (const c of b.battlefield) {
         if (isToken(c.def) || getDef(c.def).type !== 'creature') continue;
         const now = a.battlefield.find((x) => x.iid === c.iid);
-        const died = now ? !c.revived && !!now.revived : a.graveyard.some((g) => g.iid === c.iid);
+        // An unearthed creature that dies goes to exile, not the graveyard, and the end step exiles one that survived: from the two
+        // states alone the two look the same (both can happen in one action), so only this case reads the log's "dies" line.
+        const exiledDead = !now && !!a.exile?.some((g) => g.iid === c.iid) && after.log.slice(before.log.length).includes(`${getDef(c.def).name} dies`);
+        const died = now ? !c.revived && !!now.revived : a.graveyard.some((g) => g.iid === c.iid) || exiledDead;
         if (died) bump(t.players[pid].died, c.def);
       }
     }

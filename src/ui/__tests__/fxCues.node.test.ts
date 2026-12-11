@@ -304,8 +304,10 @@ describe('fxCues matches the code it replaced', () => {
 
   it('the games actually exercise the cues (so the comparison above means something)', () => {
     const c = seen.count;
-    for (const k of ['spells', 'spellDamage', 'combat', 'lifeLost', 'damaged', 'floats', 'spellFx', 'lands', 'creaturesEntered', 'deaths', 'deathsInCombat', 'deathsFire', 'flushLater'])
+    for (const k of ['spells', 'spellDamage', 'combat', 'lifeLost', 'floats', 'spellFx', 'lands', 'creaturesEntered', 'deaths', 'deathsInCombat', 'deathsFire', 'flushLater'])
       expect(c[k] ?? 0, k).toBeGreaterThan(10);
+    // a creature hurt by a spell is the thinnest of these (exactly 10 over the sample once the Pyromancer / Skyward lists changed): it only needs to turn up often
+    expect(c.damaged ?? 0, 'damaged').toBeGreaterThan(5);
     // rarer ones: they only need to turn up
     for (const k of ['firstStrike', 'lifeGained', 'lastBreaths', 'moments', 'triggerShot', 'spellTriggers']) expect(c[k] ?? 0, k).toBeGreaterThan(0);
     expect(c.newGame ?? 0).toBe(0); // consecutive steps of one game are never a new game

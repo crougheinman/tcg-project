@@ -20,26 +20,26 @@ export const DECK_EMBERWOOD: string[] = [
 
 export const DECK_SKYWARD: string[] = [
   ...repeat('aether_well', 12),
-  ...repeat('stoneback_cub', 4),
+  ...repeat('stoneback_cub', 2),
   ...repeat('windrush', 2),
   ...repeat('sky_talon', 2),
   ...repeat('granite_sentinel', 3),
-  ...repeat('storm_drake', 2),
+  ...repeat('storm_drake', 3),
   ...repeat('dread_maw', 1),
   ...repeat('cinderbolt', 2),
   ...repeat('insight', 1),
-  ...repeat('scorch', 1),
+  ...repeat('scorch', 2),
 ]; // 30
 
 export const DECK_PYROMANCER: string[] = [
   ...repeat('aether_well', 11),
   ...repeat('pyre_adept', 4),
   ...repeat('ember_sprite', 2),
-  ...repeat('stoneback_cub', 4),
+  ...repeat('stoneback_cub', 2),
   ...repeat('cinderbolt', 3),
-  ...repeat('scorch', 2),
+  ...repeat('scorch', 3),
   ...repeat('pyroblast', 1),
-  ...repeat('insight', 1),
+  ...repeat('insight', 2),
   ...repeat('dread_maw', 2),
 ]; // 30
 

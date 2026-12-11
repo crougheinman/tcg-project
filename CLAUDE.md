@@ -127,7 +127,7 @@ rules from it that bite most often:
   for this. **Do not run the full 56-match browser pass unless asked** (it takes 15+ minutes).
 - **Rules / combat / store / whole-layout changes:** also `SEEDS=100 npm run qa:fuzz` and `npm run qa:scenarios`.
 - **Balance-affecting changes** (card stats, keywords, deck lists): `N=80 npm run qa:winrate` before and after
-  with the same code otherwise; keep every deck between about 45% and 58%. Last measured range 45.2%-54.1% (N=80; 44.4%-54.0% at N=120; after the equipment cards; the closest to the floor is Skyward, which was already at 45.0% before them and sits just under it at N=120, the closest to the ceiling Gravetide / Ironblossom).
+  with the same code otherwise; keep every deck between about 45% and 58%. Last measured range 45.4%-54.2% (N=600, the project's own seeds; 46.1%-56.0% over a second seed set; after the Pyromancer / Skyward retune; the closest to the floor is Emberwood at 45.4%, the closest to the ceiling Gravetide / Ironblossom / Wildwood at 53-56%). Use N=600 (about 4 minutes) for anything you act on: N=80 has a margin of about 4 points, which is how Pyromancer sat at 43% for several phases while the notes said 45%+.
 - **The browser harness knows about the board hold** (`tools/qa/ui-match.cjs`): the human waits for `.board.cards-locked` / `.phase-banner`
   to clear before acting (the board ignores clicks while a banner is up), the DOM-vs-state checks (HUD, acting ring, tapped, ATK tags,
   phase bar...) are skipped while the board is held (it deliberately draws the pre-change state for a banner plus a gap, longer than the
