@@ -5,7 +5,7 @@
 // Every state transition is compared against an engine oracle (applyAction on the previous
 // state), and a DOM auditor runs every 400ms checking the board/HUD against the state.
 //
-// usage: node tools/qa/ui-match.cjs --pairs a:b:idx,c:d:idx --out file.jsonl [--viewport desktop|phone] [--tag x]
+// usage: node tools/qa/ui-match.cjs --pairs a:b:idx,c:d:idx --out file.jsonl [--viewport desktop|phone|landscape|small] [--tag x]
 //        (the idx is the seed index; see pairs.txt. Needs the dev server: npm run dev)
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -16,6 +16,15 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const PAIRS = arg('pairs', 'emberwood:skyward:0').split(',').map((p) => p.split(':'));
 const OUT = arg('out', path.join(os.tmpdir(), 'ui-match.jsonl'));
 const VIEW = arg('viewport', 'desktop');
+// phone = iPhone 13 portrait; landscape = the same phone on its side (844x390); small = a 320x568 phone (iPhone SE class)
+const VIEWPORTS = {
+  desktop: { viewport: { width: 1280, height: 860 } },
+  phone: { ...devices['iPhone 13'] },
+  landscape: { ...devices['iPhone 13 landscape'] },
+  small: { ...devices['iPhone 13'], viewport: { width: 320, height: 568 }, screen: { width: 320, height: 568 } },
+};
+if (!VIEWPORTS[VIEW]) { console.error(`unknown --viewport ${VIEW} (desktop|phone|landscape|small)`); process.exit(2); }
+const TOUCH = VIEW !== 'desktop'; // every non-desktop viewport is a touch phone: tap the visible strip of a fanned card
 const TAG = arg('tag', 'w');
 const BASE = arg('base', 'http://localhost:5173/');
 const SHOTS = arg('shots', os.tmpdir());
@@ -162,8 +171,8 @@ const INSTALL = async () => {
 
 // ---------- one match ----------
 async function playMatch(browser, A, B, idx) {
-  const seed = 1000 + idx * 31 + (VIEW === 'phone' ? 5 : 0);
-  const ctxOpts = VIEW === 'phone' ? { ...devices['iPhone 13'] } : { viewport: { width: 1280, height: 860 } };
+  const seed = 1000 + idx * 31 + ({ phone: 5, landscape: 11, small: 17 }[VIEW] || 0);
+  const ctxOpts = VIEWPORTS[VIEW];
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   const consoleErrs = new Map(), res = { match: `${A} v ${B}`, A, B, viewport: VIEW, seed };
@@ -234,12 +243,16 @@ async function playMatch(browser, A, B, idx) {
         await freeze(loc);
         // (a tapped creature is wider than its slot and a neighbour can sit over its left strip, so find a point of the card
         // that really is on top: the first visible x from the left, like a thumb on the part you can see)
-        const tap = VIEW === 'phone' ? await loc.evaluate((el) => {
-          const r = el.getBoundingClientRect(), y = r.top + 16;
-          for (let x = r.left + 10; x < r.right - 4; x += 2) { const e = document.elementFromPoint(x, y); if (e && e.closest('[data-iid]') === el) return { x: x - r.left, y: 16 }; }
+        const tap = TOUCH ? await loc.evaluate((el) => {
+          // scan the card top to bottom, left to right, for the first point where this card (not a neighbour, the action bar or a hand card) is on top
+          const r = el.getBoundingClientRect();
+          for (let y = r.top + 16; y < r.bottom - 4; y += 6) for (let x = r.left + 10; x < r.right - 4; x += 4) {
+            if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+            const e = document.elementFromPoint(x, y); if (e && e.closest('[data-iid]') === el) return { x: x - r.left, y: y - r.top };
+          }
           return null;
         }).catch(() => null) : null;
-        await loc.click({ timeout: 6000, ...(VIEW === 'phone' ? { position: tap || { x: 10, y: 16 } } : {}) });
+        await loc.click({ timeout: 6000, ...(TOUCH ? { position: tap || { x: 10, y: 16 } } : {}) });
         await thaw(page);
         return true;
       } catch (e) {
