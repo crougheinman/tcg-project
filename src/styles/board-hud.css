@@ -228,6 +228,12 @@ button.count-chip:hover:not(:disabled) { color: var(--vs-ink); background: var(-
    line of prompt, one of hint, then the buttons: ~72px, and nothing overlaps. */
 @media (max-width: 640px) and (max-height: 620px) {
   .prompt-stack { flex: 1 0 100%; align-items: center; text-align: center; }
+  .actions { row-gap: 4px; } /* the block step stacks tally, prompt and buttons: 3 rows, and 10px gaps cost 12px the layout does not have */
+  .actions button { padding-block: 4px; } /* 32px -> 28px tall; the tap area is padded back out below */
+}
+/* The compact action row, shared by short portrait phones and by every landscape phone (height is
+   the scarce axis there: 342px on an iPhone 13). */
+@media (max-width: 640px) and (max-height: 620px), (orientation: landscape) and (max-height: 500px) {
   .prompt { font-size: 12px; line-height: 1.15; }
   .prompt-hint { font-size: 11px; line-height: 1.15; }
   /* the damage readout becomes one slim line of icons + numbers, and gives up the instant hint's line */
@@ -237,5 +243,17 @@ button.count-chip:hover:not(:disabled) { color: var(--vs-ink); background: var(-
   .tally-cell b { font-size: 14px; }
   .tally-sub, .tally-flag { font-size: 11px; letter-spacing: 0.06em; }
   .actions .tally ~ .prompt-stack .prompt-hint { display: none; }
+}
+/* Landscape phones are wide enough for the readout, the prompt and both buttons side by side, so
+   the row is as tall as one button (24px) instead of stacking three rows (~72px) over the
+   player's own creatures. Below 640px wide (an SE-class phone on its side) the buttons wrap
+   onto a second line, which is still two rows instead of three. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .actions .tally { flex: 0 0 auto; } /* a full-width row everywhere else */
+  .prompt-stack { flex: 0 1 auto; min-width: 0; text-align: center; }
+  .actions button { flex: none; white-space: nowrap; } /* the prompt gives way (two lines at most) before a button does */
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) {
+  .actions { flex-wrap: nowrap; gap: 8px; }
 }
 

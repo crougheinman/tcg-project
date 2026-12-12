@@ -137,7 +137,7 @@ rules from it that bite most often:
   in 0 seconds, the dev server is down. One lone anomaly under load (`HUD_LIFE`, a missed tap) is usually a
   load flake: replay the same pairing a few times and compare with the code without your change before acting.
 - Verify UI changes in a real browser at desktop, portrait phone (390 wide), small phone (320x568) and
-  landscape phone; screenshots count as evidence, a guess does not. The match runner plays all four (`node tools/qa/ui-match.cjs --viewport desktop|phone|landscape|small`; `qa:smoke` itself only does desktop and phone).
+  landscape phone; screenshots count as evidence, a guess does not. The match runner plays all four (`node tools/qa/ui-match.cjs --viewport desktop|phone|landscape|small`; `qa:smoke` itself only does desktop and phone). On short screens the action row must not cover your creatures (the runner's `ACTIONBAR_OVER_CARD` audit checks it); the landscape and 320x568 CSS lives in `src/styles/board-hud.css` and the landscape equipment size in `cast-and-banners.css`.
 
 ## Mechanics
 

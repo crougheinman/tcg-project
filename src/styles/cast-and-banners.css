@@ -143,6 +143,14 @@
 /* Equipment: small cards at the end of the creature row, and a tag on the creature that wears it */
 .row.creatures .equip-item { align-self: flex-end; margin: 0 6px 12px; }
 .row.creatures .equip-item .card { --card-w: 68px; --card-h: 94px; }
+/* Landscape phones: the creature cards are 62x82 (50x68 for the opponent), so a fixed 68x94 equipment card was TALLER than
+   the creatures beside it and rose into the action bar and the opponent's row. Keep it a step smaller than its own side's creatures. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .player-zone .row.creatures .equip-item { margin: 0 6px 6px; }
+  .row.creatures .equip-tag { max-width: 135%; padding: 1px 4px; font-size: 9px; border-width: 1px; } /* "unattached" must still fit under a 48px card */
+  .player-zone.me .row.creatures .equip-item .card { --card-w: 48px; --card-h: 64px; }
+  .player-zone.opp .row.creatures .equip-item .card { --card-w: 38px; --card-h: 52px; }
+}
 .equip-item { position: relative; flex: 0 0 auto; }
 .equip-tag {
   position: absolute; left: 50%; bottom: -12px; z-index: 6; pointer-events: none; white-space: nowrap; max-width: 150%; overflow: hidden; text-overflow: ellipsis;

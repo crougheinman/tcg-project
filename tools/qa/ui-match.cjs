@@ -165,6 +165,13 @@ const INSTALL = async () => {
     if (s.error) note('STORE_ERROR', s.error);
     persistRaw('FX_LEAK|', qa('[class*="fx-"]').length > 0 && now - H.lastT > 9000, 0, `${qa('[class*="fx-"]').length} fx node(s) alive 9s after the last state change`);
     { const de = document.documentElement; const over = de.scrollWidth > de.clientWidth + 1; let det = 'page scrolls horizontally'; if (over) { const cw = de.clientWidth; const chain = (e) => { const o = []; for (let n = e; n && n !== document.body && o.length < 5; n = n.parentElement) { const cs = getComputedStyle(n); o.push(`${n.tagName}.${String(n.className).slice(0, 24)}(${cs.position}${cs.transform !== 'none' ? ',T' : ''}${cs.overflowX !== 'visible' ? ',ox=' + cs.overflowX : ''})`); } return o.join('<'); }; const els = [...document.querySelectorAll('body *')].map((e) => ({ e, r: e.getBoundingClientRect() })).filter((x) => x.r.width > 0 && x.r.right > cw - 0.5).sort((x, y) => y.r.right - x.r.right).slice(0, 5); det += ` sw=${de.scrollWidth} bodysw=${document.body.scrollWidth} cw=${cw} iw=${innerWidth} vv=${visualViewport && visualViewport.width} :: ` + els.map((x) => `[${x.r.right.toFixed(1)}] ${chain(x.e)}`).join(' || '); } persist('H_SCROLL|', over, 500, det); }
+    // The action row (readout, prompt, buttons) must not sit over your own creatures: on a short screen it once covered the top of
+    // the row (landscape phone, 320x568), so the creatures could not be tapped to pick an attacker or a blocker. A few px of touching
+    // is the layout's own tolerance, and a picked attacker lifts about 5px on top of that (measured 4-10px with the fix, 18-24px
+    // without it); more than 12 is a real cover.
+    { let worst = 0, what = ''; const bar = q('.center .actions');
+      if (bar && !held) for (const k of bar.children) { const r = k.getBoundingClientRect(); if (!r.width) continue; for (const c of qa('.player-zone.me .row.creatures .card[data-iid]')) { const cr = c.getBoundingClientRect(); if (cr.right > r.left && cr.left < r.right) { const ov = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top); if (ov > worst) { worst = ov; what = `${String(k.className || k.tagName).slice(0, 24)} over ${c.getAttribute('data-iid')}`; } } } }
+      persist('ACTIONBAR_OVER_CARD|', worst > 12, 800, `the action row covers ${Math.round(worst)}px of your creatures (${what}) in ${g.phase}`); }
   }
   return true;
 };
