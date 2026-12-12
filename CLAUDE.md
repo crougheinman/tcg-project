@@ -200,7 +200,7 @@ Effect art (cut-in faces) lives in `public/ui/` (`blitz-face.webp`, `grave-grin.
 
 ## Known issues
 
-- Not done: keyword badges on board cards. The full 56-match browser pass has been run twice (on `4a0e250` and on the refactored, retuned `7cd96a0`: 56/56 finished both times, no flag was a game bug, see `docs/CHANGELOG.md`).
+- Not done: keyword badges on board cards. The full 56-match browser pass has been run three times (on `4a0e250`, on the refactored, retuned `7cd96a0` and on `4a4daf3`: 56/56 finished each time, no flag was a game bug, and the last was fully clean; desktop and portrait phone only, see `docs/CHANGELOG.md`).
 
 ## Change log
 
