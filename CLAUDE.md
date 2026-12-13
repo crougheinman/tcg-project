@@ -11,7 +11,7 @@ deterministic engine, an in-browser heuristic AI, online PvP over Supabase Realt
 for UI state, Capacitor for mobile. Hosted on Vercel. CI (`.github/workflows/ci.yml`) runs tsc, tests and build on PRs and pushes. Deeper docs: `docs/card-art.md` (card art style guide and prompts), `README.md` (setup),
 `ARCHITECTURE.md` (how it works and why, with a "what changed and what it found" log), `docs/LORE.md` (the world,
 the 8 decks, card flavour), `docs/MECHANICS_PLAN.md` (the mechanics roadmap: Phases 0-3 done; Phase 4 is built in parts, 4a-4i done; Equipment has two printed cards),
-`tools/qa/README.md` (the QA harness), `docs/REFACTOR_PLAN.md` (the phased refactor of the UI, store and docs; Phases 0-6 done), `docs/UI_SYSTEMS.md` (banners and the board hold, cut-ins, zone shows, Field Manual, Codex view), `docs/GIT_CHECKS.md` (the docs gate on commits and pushes).
+`tools/qa/README.md` (the QA harness), `docs/REFACTOR_PLAN.md` (the phased refactor of the UI, store and docs; Phases 0-6 done), `docs/UI_SYSTEMS.md` (banners and the board hold, cut-ins, zone shows, Field Manual, Codex view), `docs/GIT_CHECKS.md` (the docs gate on commits and pushes), `docs/ACCOUNTS_PLAN.md` (proposed, not built: anonymous sign-in then accounts, saved progress, later ranking).
 
 ## Commands
 
