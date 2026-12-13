@@ -228,20 +228,22 @@ button.count-chip:hover:not(:disabled) { color: var(--vs-ink); background: var(-
    line of prompt, one of hint, then the buttons: ~72px, and nothing overlaps. */
 @media (max-width: 640px) and (max-height: 620px) {
   .prompt-stack { flex: 1 0 100%; align-items: center; text-align: center; }
-  .actions { row-gap: 4px; } /* the block step stacks tally, prompt and buttons: 3 rows, and 10px gaps cost 12px the layout does not have */
-  .actions button { padding-block: 4px; } /* 32px -> 28px tall; the tap area is padded back out below */
+  .actions { row-gap: 3px; } /* the block step stacks tally, prompt and buttons: 3 rows, and 10px gaps cost 12px the layout does not have */
+  .actions button { padding-block: 3px; } /* 32px -> 26px tall; the tap area is padded back out below */
 }
 /* The compact action row, shared by short portrait phones and by every landscape phone (height is
    the scarce axis there: 342px on an iPhone 13). */
 @media (max-width: 640px) and (max-height: 620px), (orientation: landscape) and (max-height: 500px) {
   .prompt { font-size: 12px; line-height: 1.15; }
   .prompt-hint { font-size: 11px; line-height: 1.15; }
-  /* the damage readout becomes one slim line of icons + numbers, and gives up the instant hint's line */
-  .tally { padding: 1px 6px; gap: 0 8px; border-width: 1px; box-shadow: none; }
-  .tally-cell { flex-direction: row; align-items: baseline; gap: 3px; }
-  .tally-cell small { display: none; }
-  .tally-cell b { font-size: 14px; }
-  .tally-sub, .tally-flag { font-size: 11px; letter-spacing: 0.06em; }
+  /* the damage readout becomes one slim line of icons + numbers, and gives up the instant hint's line. Written as
+     `.actions .tally...` on purpose: cast-and-banners.css loads later with its own (max-width: 640px) sizes at the same
+     specificity, and these used to lose to them, so the readout stayed 27px tall (43px with the lethal line) */
+  .actions .tally { padding: 1px 6px; gap: 0 8px; border-width: 1px; box-shadow: none; }
+  .actions .tally-cell { flex-direction: row; align-items: baseline; gap: 3px; }
+  .actions .tally-cell small { display: none; }
+  .actions .tally-cell b { font-size: 14px; }
+  .actions .tally-sub, .actions .tally-flag { font-size: 11px; letter-spacing: 0.06em; line-height: 1.15; }
   .actions .tally ~ .prompt-stack .prompt-hint { display: none; }
 }
 /* Landscape phones are wide enough for the readout, the prompt and both buttons side by side, so

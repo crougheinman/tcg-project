@@ -251,11 +251,20 @@ async function playMatch(browser, A, B, idx) {
         // (a tapped creature is wider than its slot and a neighbour can sit over its left strip, so find a point of the card
         // that really is on top: the first visible x from the left, like a thumb on the part you can see)
         const tap = TOUCH ? await loc.evaluate((el) => {
-          // scan the card top to bottom, left to right, for the first point where this card (not a neighbour, the action bar or a hand card) is on top
+          // find the points where this card (not a neighbour, the action bar or a hand card) is on top and tap the one nearest the
+          // middle of that visible part, like a thumb on what it can see (the first point from the top edge can end up under the action
+          // row when it grows, e.g. the damage readout appearing after the first attacker is picked; the card's own middle can be under
+          // the hand's platform on a short screen, where only a strip of a hand card shows)
           const r = el.getBoundingClientRect();
-          for (let y = r.top + 16; y < r.bottom - 4; y += 6) for (let x = r.left + 10; x < r.right - 4; x += 4) {
+          const hits = [];
+          for (let y = r.top + 6; y < r.bottom - 4; y += 4) for (let x = r.left + 10; x < r.right - 4; x += 4) {
             if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
-            const e = document.elementFromPoint(x, y); if (e && e.closest('[data-iid]') === el) return { x: x - r.left, y: y - r.top };
+            const e = document.elementFromPoint(x, y); if (e && e.closest('[data-iid]') === el) hits.push([x, y]);
+          }
+          if (hits.length) {
+            const mx = hits.reduce((n, h) => n + h[0], 0) / hits.length, my = hits.reduce((n, h) => n + h[1], 0) / hits.length;
+            hits.sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my));
+            return { x: hits[0][0] - r.left, y: hits[0][1] - r.top };
           }
           return null;
         }).catch(() => null) : null;
