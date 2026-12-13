@@ -81,6 +81,12 @@ describe('a block step with nothing to decide', () => {
     expect(blockStepIsEmpty(step('ashigaru', [], ['warding_stance'], 3))).toBe(false);
     expect(blockStepIsEmpty(step('ashigaru', [], ['warding_stance'], 0))).toBe(true); // no mana: nothing to do
   });
+  it('is empty when the instant they can afford has no legal target (Take Counter needs a tapped creature), so the step is not stuck with no button', () => {
+    const g = step('ashigaru', [], ['take_counter'], 2);
+    expect(blockStepIsEmpty(g)).toBe(false); // the attacker is tapped: Take Counter can destroy it
+    g.players.A.battlefield[0].tapped = false; // e.g. a vigilant attacker: nothing to target
+    expect(blockStepIsEmpty(g)).toBe(true);
+  });
   it('is never "empty" outside the block step', () => {
     const g = step('ashigaru', []);
     g.phase = 'combat_attack';

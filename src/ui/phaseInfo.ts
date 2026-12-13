@@ -1,6 +1,5 @@
 import type { GameState, PlayerId } from '../engine/types';
-import { actorOf, availableMana, canBlock, hasKeyword, isCreature } from '../engine/rules';
-import { getDef } from '../cards/cards';
+import { actorOf, canBlock, isCreature, legalActions } from '../engine/rules';
 
 // What the phase banner says, as a pure function of the game state so it can be tested without a
 // browser. `mine` is whose TURN it is from the local player's seat (the banner's colour: cyan for
@@ -64,14 +63,17 @@ export function phaseBannerInfo(game: GameState, localId: PlayerId): PhaseBanner
 
 /**
  * The block step with nothing to decide: the defender has no creature that can block any attacker (none untapped, or
- * every attacker flies and they have no flyer or reach) AND no instant or flash card they could afford to cast.
+ * every attacker flies and they have no flyer or reach) AND nothing they could legally cast (an instant or flash card they can afford AND aim).
  * The block banner is skipped then, and the Board lets the damage through (it used to wait for a click). Pure.
  */
 export function blockStepIsEmpty(game: GameState): boolean {
   if (game.phase !== 'combat_block') return false;
-  const defender = game.players[game.active === 'A' ? 'B' : 'A'];
+  const defenderId: PlayerId = game.active === 'A' ? 'B' : 'A';
+  const defender = game.players[defenderId];
   const attackers = game.players[game.active].battlefield.filter((c) => game.combat?.attackers.includes(c.iid));
   if (defender.battlefield.some((b) => isCreature(b) && attackers.some((a) => canBlock(b, a)))) return false;
-  const mana = availableMana(defender);
-  return !defender.hand.some((c) => (getDef(c.def).type === 'instant' || hasKeyword(c, 'flash')) && getDef(c.def).cost <= mana);
+  // ...and nothing they could legally cast. This asks the engine (the same answer the board's "cast a glowing card" hint and its
+  // "Let it through" button use): an instant they can afford but cannot aim (Take Counter with no tapped creature to destroy) is no
+  // reason to wait, and waiting on it left the step with no button and no auto-pass.
+  return legalActions(game, defenderId).length === 0;
 }
